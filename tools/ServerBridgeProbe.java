@@ -20,6 +20,7 @@ public final class ServerBridgeProbe {
         verifyModernItemEntryPoints();
         verifyClassicVelocityDelivery();
         RodVelocity.forServer();
+        new ThrowableMotion();
         TeamPacketCodec codec = new TeamPacketCodec();
         Class<?> boardClass = Class.forName("net.minecraft.world.scores.Scoreboard");
         Class<?> teamClass = Class.forName("net.minecraft.world.scores.PlayerTeam");

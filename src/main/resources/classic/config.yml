@@ -19,6 +19,7 @@ profiles:
   sweep: sweep
   shield-block: shield
   fishing-rod: fishing_rod
+  egg-snowball: egg_snowball
   wind-charge: wind_charge
   explosion: explosion
   crystal: crystal

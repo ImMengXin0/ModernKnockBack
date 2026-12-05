@@ -1,4 +1,4 @@
-# ModernKnockBack 3.1.0
+# ModernKnockBack 3.3.0
 
 Minecraft 1.21.11 / Java 21+。本页只说明 Classic、Modern 配置参数和管理命令。
 
@@ -80,6 +80,10 @@ Classic 参数是目标速度值，不是格数。普通默认值：水平 `0.4`
 | `classic.y-limit-enabled` | 是否启用近战高度限制，默认关闭。 |
 | `classic.max-height` | 超过离地高度阈值后触发 Y 限制，单位为方块。 |
 | `classic.vertical-after-limit` | 触发高度限制后使用的 Y 速度。 |
+
+Classic 玩家手抛的鸡蛋、雪球采用 1.8.9 弹道：从旧版固定的右手侧偏移 0.16 格、眼下 0.10 格处发出，基础初速 1.5 格/tick，按旧版高斯分布散布，不继承跑动或跳跃速度。飞行先移动，再按空气 `0.99` 或水 `0.8` 保留速度，并扣减 `0.03` 垂直速度。发射器、其他投掷物及 Modern 模式沿用核心弹道。
+
+Classic 中玩家投出的鸡蛋和雪球命中其他玩家时共用 `classic/config.yml` 的 `egg-snowball` 路由。默认调 `classic/profiles.yml` → `profiles.egg_snowball.classic`：`horizontal: 0.40` 是沿入射方向的水平速度，`vertical-ground: 0.34`、`vertical-air: 0.28` 分别为接地和空中的上抬速度（格/tick）。零伤害命中共用鱼竿的受击和接刀保护窗口；不会改变孵鸡或雪球打烈焰人的规则。修改后用 `/kbtest reload` 生效。
 
 鱼竿使用独立 profile。当前 `fishing_rod` 默认水平 `0.50`、地面和空中 Y `0.34`，且关闭疾跑附加；鱼竿不会套用近战疾跑加成。
 

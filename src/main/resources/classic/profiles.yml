@@ -53,6 +53,14 @@ profiles:
       max-lifetime-ticks: 0
       # classic 的强度倍率为 impact-strength / 0.4；0.4 不额外削弱向量。
       impact-strength: 0.4
+  # 玩家投掷的鸡蛋和雪球共用一组目标速度；命中方向取投掷物的飞行方向。
+  egg_snowball:
+    classic:
+      horizontal: 0.40
+      vertical-ground: 0.34
+      vertical-air: 0.28
+      horizontal-retention: 0.0
+      vertical-retention: 0.0
   trident: {}
   mace: {}
   spear: {}

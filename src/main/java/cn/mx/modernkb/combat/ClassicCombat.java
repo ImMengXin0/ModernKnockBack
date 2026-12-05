@@ -49,22 +49,23 @@ public final class ClassicCombat implements Listener {
     }
     private record Ground(double y, boolean limited) {}
     private record DensityAttempt(Settings settings, boolean blockedByClassic) {}
-    private record RodStamp(Settings settings, int tick, EntityDamageByEntityEvent damage, EntityKnockbackEvent knockback) {}
+    private record ContactStamp(Settings settings, int tick, EntityDamageByEntityEvent damage, EntityKnockbackEvent knockback) {}
     private record Pending(Settings settings, int tick, EntityDamageByEntityEvent damage,
                            EntityKnockbackEvent knockback, boolean rod, boolean leafFlush, Object generation) {}
     private record VelocityGuard(Pending token, Vector velocity, boolean leafFlushFollows) {}
-    private static final class RodScope {
+    private static final class ContactScope {
         final Settings settings;
-        final FishHook hook;
+        final Projectile direct;
+        final HitType type;
         final LivingEntity victim;
         final ClassicKnockbackMath.Attack attack;
         EntityDamageByEntityEvent damage;
-        EntityKnockbackEvent knockback;
+        EntityKnockbackEvent knockback, requested;
         boolean damaging = true;
         boolean applied;
         int immunityWindow = -1;
-        RodScope(Settings settings, FishHook hook, LivingEntity victim, ClassicKnockbackMath.Attack attack) {
-            this.settings = settings; this.hook = hook; this.victim = victim; this.attack = attack;
+        ContactScope(Settings settings, Projectile direct, LivingEntity victim, ClassicKnockbackMath.Attack attack) {
+            this.settings = settings; this.direct = direct; this.type = direct instanceof FishHook ? HitType.FISHING_ROD : HitType.EGG_SNOWBALL; this.victim = victim; this.attack = attack;
         }
     }
     private record Prepared(Settings settings, HitContext context, Calculation calculation) {}
@@ -72,21 +73,21 @@ public final class ClassicCombat implements Listener {
     // Explicit callbacks can be initialized at enable, without scheduling a fake hit or
     // linking new capturing-lambda call sites inside the first real combat event.
     private final class HitCommit implements Runnable {
-        private final boolean scopedRod;
-        private final RodScope rod;
+        private final boolean scopedContact;
+        private final ContactScope rod;
         private final UUID id;
         private final Hit accepted;
         private final Settings config;
         private final int now;
         private final ClassicKnockbackMath.Attack attack;
         private final LivingEntity victim;
-        HitCommit(boolean scopedRod, RodScope rod, UUID id, Hit accepted, Settings config,
+        HitCommit(boolean scopedContact, ContactScope rod, UUID id, Hit accepted, Settings config,
                   int now, ClassicKnockbackMath.Attack attack, LivingEntity victim) {
-            this.scopedRod = scopedRod; this.rod = rod; this.id = id; this.accepted = accepted;
+            this.scopedContact = scopedContact; this.rod = rod; this.id = id; this.accepted = accepted;
             this.config = config; this.now = now; this.attack = attack; this.victim = victim;
         }
         @Override public void run() {
-            if (scopedRod) {
+            if (scopedContact) {
                 rod.applied = true;
                 Hit damageHit = hits.get(id);
                 if (damageHit != null && damageHit.damage == rod.damage) damageHit.applied = true;
@@ -124,12 +125,12 @@ public final class ClassicCombat implements Listener {
     private final ClassicJumpTracker jumps = new ClassicJumpTracker();
     private final ClassicClickDensity clickDensity = new ClassicClickDensity();
     private final Map<PrePlayerAttackEntityEvent, DensityAttempt> densityAttempts = new ConcurrentHashMap<>();
-    private final Map<UUID, RodStamp> rodHits = new ConcurrentHashMap<>();
-    private final Map<UUID, RodScope> activeRods = new ConcurrentHashMap<>();
+    private final Map<UUID, ContactStamp> contactHits = new ConcurrentHashMap<>();
+    private final Map<UUID, ContactScope> activeContacts = new ConcurrentHashMap<>();
     private final Map<UUID, Pending> pending = new ConcurrentHashMap<>();
     private final Map<PlayerVelocityEvent, VelocityGuard> velocityEvents = new ConcurrentHashMap<>();
     private final Map<EntityKnockbackEvent, Prepared> prepared = new ConcurrentHashMap<>();
-    private final ThreadLocal<RodScope> rodScope = new ThreadLocal<>();
+    private final ThreadLocal<ContactScope> contactScope = new ThreadLocal<>();
     private final LongAdder preventedHits = new LongAdder(), preventedComponents = new LongAdder(), applied = new LongAdder();
 
     public ClassicCombat(Plugin plugin, Supplier<Settings> settings, PlayerStore players, CombatTracker tracker) {
@@ -297,7 +298,7 @@ public final class ClassicCombat implements Listener {
     }
     public void refreshAll() {
         clickDensity.clear(); densityAttempts.clear();
-        hits.clear(); pending.clear(); velocityEvents.clear(); prepared.clear(); grounds.clear(); jumps.clear(); rodHits.clear();
+        hits.clear(); pending.clear(); velocityEvents.clear(); prepared.clear(); grounds.clear(); jumps.clear(); contactHits.clear();
         Set<LivingEntity> entities = new HashSet<>(managed.values());
         entities.addAll(Bukkit.getOnlinePlayers());
         for (LivingEntity entity : entities) entity.getScheduler().run(plugin, task -> reconcile(entity), null);
@@ -309,8 +310,8 @@ public final class ClassicCombat implements Listener {
                 && within(hit.tick, victim.getTicksLived(), config.classic().hitIntervalTicks());
     }
     private boolean blockedByRod(LivingEntity victim, Settings config) {
-        if (activeRods.containsKey(victim.getUniqueId())) return true;
-        RodStamp hit = rodHits.get(victim.getUniqueId());
+        if (activeContacts.containsKey(victim.getUniqueId())) return true;
+        ContactStamp hit = contactHits.get(victim.getUniqueId());
         // The stamp is installed immediately after the rod damage event succeeds and before
         // knockback is dispatched. This closes the same-tick rod->left-click race. A cancelled
         // knockback removes the stamp in rodImpactResult, so it cannot leave a false lock.
@@ -385,15 +386,15 @@ public final class ClassicCombat implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void acceptedDamage(EntityDamageByEntityEvent event) {
         Settings config = settings.get();
-        RodScope rod = rodScope.get();
+        ContactScope rod = contactScope.get();
         if (rod != null && rod.damaging && event.getEntity() == rod.victim
-                && event.getDamageSource().getDirectEntity() == rod.hook) {
+                && event.getDamageSource().getDirectEntity() == rod.direct) {
             rod.damage = event;
             // Install the short rod->melee guard at MONITOR as soon as the damage event is
             // accepted. The final result still replaces this provisional stamp or removes it
             // if a later handler cancels the damage/KB.
             if (!event.isCancelled() && config == rod.settings)
-                rodHits.put(rod.victim.getUniqueId(), new RodStamp(config, rod.victim.getTicksLived(), event, null));
+                contactHits.put(rod.victim.getUniqueId(), new ContactStamp(config, rod.victim.getTicksLived(), event, null));
             return; // The rod pipeline checks final damage/KB before recording its follow-up window.
         }
         if (!config.classicEnabled() || !(event.getEntity() instanceof LivingEntity victim) || !eligible(victim, config)
@@ -438,22 +439,22 @@ public final class ClassicCombat implements Listener {
         if (!config.classicEnabled() || config.modernAttack(context) || !(event.getEntity() instanceof LivingEntity victim)) return null;
         if (context.type() == HitType.SWEEP && config.classic().disableSweep()) { event.setCancelled(true); return null; }
         boolean supported = context.type().melee() || context.type() == HitType.ARROW || context.type() == HitType.CROSSBOW
-                || context.type() == HitType.FISHING_ROD || context.type() == HitType.OTHER_PROJECTILE;
+                || context.type().classicContact() || context.type() == HitType.OTHER_PROJECTILE;
         if (!supported || event.getCause() == EntityKnockbackEvent.Cause.EXPLOSION || event.getCause() == EntityKnockbackEvent.Cause.SHIELD_BLOCK) return null;
         UUID id = victim.getUniqueId();
         int now = victim.getTicksLived();
-        RodScope rod = rodScope.get();
-        boolean scopedRod = rod != null && rod.victim == victim && context.type() == HitType.FISHING_ROD;
-        if (!scopedRod && context.type().melee() && blockedByRod(victim, config)) {
+        ContactScope rod = contactScope.get();
+        boolean scopedContact = rod != null && rod.victim == victim && context.type() == rod.type;
+        if (!scopedContact && context.type().melee() && blockedByRod(victim, config)) {
             event.setCancelled(true); preventedComponents.increment(); return null;
         }
-        if (scopedRod && rod.applied) { event.setCancelled(true); preventedComponents.increment(); return null; }
-        Hit hit = scopedRod ? null : hits.get(id);
+        if (scopedContact && rod.applied) { event.setCancelled(true); preventedComponents.increment(); return null; }
+        Hit hit = scopedContact ? null : hits.get(id);
         if (hit != null && hit.settings == config && hit.tick == now && hit.damage != null && hit.damage.isCancelled()) return null;
         if (hit != null && (hit.settings != config || hit.tick != now || hit.damage != null && victim.getLastDamageCause() != hit.damage)) hit = null;
         if (hit != null && hit.applied) { event.setCancelled(true); preventedComponents.increment(); return null; }
         Entity source = event instanceof EntityPushedByEntityAttackEvent attack ? attack.getPushedBy() : null;
-        ClassicKnockbackMath.Attack attack = scopedRod ? rod.attack : hit != null ? hit.attack : snapshot(source, victim, context.sprinting(), 1);
+        ClassicKnockbackMath.Attack attack = scopedContact ? rod.attack : hit != null ? hit.attack : snapshot(source, victim, context.sprinting(), 1);
         Vector before = victim.getVelocity();
         if (attack.direction().lengthSquared() < 1e-12)
             attack = new ClassicKnockbackMath.Attack(event.getKnockback().clone().add(before.clone().multiply(0.5)),
@@ -466,7 +467,7 @@ public final class ClassicCombat implements Listener {
                 ? clickDensity.reduction(id, now, config) : 0;
         Vector impulse = ClassicKnockbackMath.impulse(before, context, profile, attack,
                 resistance, limited, jumpReset, densityReduction);
-        return new Calculation(impulse, new HitCommit(scopedRod, rod, id, hit, config, now, attack, victim));
+        return new Calculation(impulse, new HitCommit(scopedContact, rod, id, hit, config, now, attack, victim));
     }
     private boolean isJumpReset(LivingEntity victim, HitContext context, Vector before, int window) {
         if (!(victim instanceof Player player) || !trackJump(player, settings.get())
@@ -475,8 +476,8 @@ public final class ClassicCombat implements Listener {
     }
     public void prepare(EntityKnockbackEvent event, HitContext context, Settings config, Calculation calculation) {
         prepared.put(event, new Prepared(config, context, calculation));
-        RodScope rod = rodScope.get();
-        if (rod != null && rod.victim == event.getEntity() && context.type() == HitType.FISHING_ROD) rod.knockback = event;
+        ContactScope rod = contactScope.get();
+        if (rod != null && rod.victim == event.getEntity() && context.type() == rod.type) rod.knockback = event;
     }
     @EventHandler(priority = EventPriority.MONITOR)
     public void finishedKnockback(EntityKnockbackEvent event) {
@@ -508,8 +509,8 @@ public final class ClassicCombat implements Listener {
     private void applied(LivingEntity victim, Settings config, HitContext context, EntityKnockbackEvent knockback) {
         if (!config.classic().protectVelocityFromSync() || !(victim instanceof Player)) return;
         Hit hit = hits.get(victim.getUniqueId());
-        boolean rod = context.type() == HitType.FISHING_ROD;
-        RodScope scope = rodScope.get();
+        boolean rod = context.type().classicContact();
+        ContactScope scope = contactScope.get();
         EntityDamageByEntityEvent damage = rod
                 ? scope != null && scope.victim == victim ? scope.damage : null : hit == null ? null : hit.damage;
         Pending value = new Pending(config, victim.getTicksLived(), damage, knockback, rod, false, new Object());
@@ -575,14 +576,21 @@ public final class ClassicCombat implements Listener {
         return rodImpactResult(hook, shooter, victim, strength) != RodResult.INACTIVE;
     }
     public RodResult rodImpactResult(FishHook hook, Player shooter, LivingEntity victim, double strength) {
+        return contactImpact(hook, shooter, victim, strength, null);
+    }
+    // Eggs and snowballs already fired their native damage event. Reuse its final decision,
+    // never deal synthetic damage again. Only the fishing hook needs claiming and detaching.
+    RodResult contactImpact(Projectile direct, Player shooter, LivingEntity victim, double strength,
+                            EntityDamageByEntityEvent nativeDamage) {
+        FishHook hook = direct instanceof FishHook fish ? fish : null;
         Settings config = settings.get();
         if (!config.classicEnabled()) return RodResult.INACTIVE;
-        if (!CombatTracker.owns(hook) || !CombatTracker.owns(shooter) || !eligible(victim, config)
+        if (!CombatTracker.owns(direct) || !CombatTracker.owns(shooter) || !eligible(victim, config)
                 || shooter == victim || players.get(shooter.getUniqueId()).excluded() || victim.isDead() || victim.isInvulnerable()) {
             detachHook(hook);
             return RodResult.REJECTED;
         }
-        if (!ClassicRodContact.claim(hook)) return RodResult.REJECTED;
+        if (hook != null && !ClassicRodContact.claim(hook)) return RodResult.REJECTED;
         reconcile(victim);
         // 1.8's projectile damage(0) cannot bypass an existing ordinary damage immunity window.
         if (blocked(victim, config) || victim.getNoDamageTicks() > victim.getMaximumNoDamageTicks() / 2
@@ -590,9 +598,9 @@ public final class ClassicCombat implements Listener {
             detachHook(hook);
             return RodResult.REJECTED;
         }
-        RodStamp previous = rodHits.get(victim.getUniqueId());
+        ContactStamp previous = contactHits.get(victim.getUniqueId());
         int now = victim.getTicksLived();
-        if (activeRods.containsKey(victim.getUniqueId()) || previous != null && previous.settings == config
+        if (activeContacts.containsKey(victim.getUniqueId()) || previous != null && previous.settings == config
                 && !previous.damage.isCancelled() && (previous.knockback == null || !previous.knockback.isCancelled())
                 && within(previous.tick, now, config.classic().effectiveRodHitTicks())) {
             detachHook(hook);
@@ -601,24 +609,26 @@ public final class ClassicCombat implements Listener {
         int previousImmunity = victim.getNoDamageTicks();
         double previousDamage = victim.getLastDamage();
         Vector previousVelocity = victim.getVelocity().clone();
-        RodScope old = rodScope.get();
-        RodScope current = new RodScope(config, hook, victim, snapshot(hook, victim, false, strength / 0.4));
-        if (activeRods.putIfAbsent(victim.getUniqueId(), current) != null) {
+        ContactScope old = contactScope.get();
+        ContactScope current = new ContactScope(config, direct, victim, snapshot(direct, victim, false, strength / 0.4));
+        if (activeContacts.putIfAbsent(victim.getUniqueId(), current) != null) {
             detachHook(hook);
             return RodResult.REJECTED;
         }
-        rodScope.set(current);
+        contactScope.set(current);
         try {
-            tracker.withSource(shooter, victim, hook, HitType.FISHING_ROD, () -> {
-                DamageSource source = DamageSource.builder(DamageType.THROWN)
-                        .withDirectEntity(hook).withCausingEntity(shooter).build();
-                victim.damage(0, source);
+            tracker.withSource(shooter, victim, direct, current.type, () -> {
+                if (hook != null) {
+                    DamageSource source = DamageSource.builder(DamageType.THROWN)
+                            .withDirectEntity(hook).withCausingEntity(shooter).build();
+                    victim.damage(0, source);
+                } else current.damage = nativeDamage;
                 current.damaging = false;
                 EntityDamageByEntityEvent damage = current.damage;
                 // Check the final event after every listener, including later MONITOR handlers.
                 if (damage == null || damage.isCancelled() || settings.get() != config || victim.isDead()
                         || victim.getLastDamageCause() != damage) return;
-                rodHits.put(victim.getUniqueId(), new RodStamp(config, now, damage, null));
+                contactHits.put(victim.getUniqueId(), new ContactStamp(config, now, damage, null));
                 boolean zeroDamage = damage.getDamage() == 0 && damage.getFinalDamage() == 0;
                 if (damage.getFinalDamage() > 0) recordHit(victim, new Hit(config, now, damage, current.attack));
                 if (zeroDamage) {
@@ -637,21 +647,21 @@ public final class ClassicCombat implements Listener {
                 victim.knockback(strength, -current.attack.direction().getX(), -current.attack.direction().getZ());
             });
         } catch (RuntimeException | Error failure) {
-            discardRod(current, previousImmunity, previousDamage);
+            discardContact(current, previousImmunity, previousDamage);
             throw failure;
         } finally {
-            activeRods.remove(victim.getUniqueId(), current);
-            if (old == null) rodScope.remove(); else rodScope.set(old);
+            activeContacts.remove(victim.getUniqueId(), current);
+            if (old == null) contactScope.remove(); else contactScope.set(old);
             // Spend the native contact first. Only a delivered, accepted hit may attach below.
             detachHook(hook);
         }
         if (current.applied && current.knockback != null && !current.knockback.isCancelled()
                 && current.damage != null && !current.damage.isCancelled() && settings.get() == config) {
-            rodHits.computeIfPresent(victim.getUniqueId(), (id, stamp) -> stamp.settings == config && stamp.damage == current.damage
-                    ? new RodStamp(config, now, current.damage, current.knockback) : stamp);
+            contactHits.computeIfPresent(victim.getUniqueId(), (id, stamp) -> stamp.settings == config && stamp.damage == current.damage
+                    ? new ContactStamp(config, now, current.damage, current.knockback) : stamp);
             UUID victimId = victim.getUniqueId(), shooterId = shooter.getUniqueId();
             BooleanSupplier currentHit = () -> {
-                RodStamp stamp = rodHits.get(victimId);
+                ContactStamp stamp = contactHits.get(victimId);
                 return CombatTracker.owns(victim) && CombatTracker.owns(shooter)
                         && settings.get() == config && victim.getLastDamageCause() == current.damage
                         && !current.damage.isCancelled() && !current.knockback.isCancelled()
@@ -663,11 +673,11 @@ public final class ClassicCombat implements Listener {
                 sent = currentHit.getAsBoolean()
                         && (!(victim instanceof Player player) || rodVelocity.deliver(player, previousVelocity, currentHit));
             } catch (RuntimeException | Error failure) {
-                discardRod(current, previousImmunity, previousDamage);
+                discardContact(current, previousImmunity, previousDamage);
                 throw failure;
             }
             if (sent) {
-                ClassicRodContact.attach(hook, victim, plugin, currentHit);
+                if (hook != null) ClassicRodContact.attach(hook, victim, plugin, currentHit);
                 if (currentHit.getAsBoolean() && victim instanceof Player
                         && current.damage.getDamage() == 0 && current.damage.getFinalDamage() == 0) {
                     // CraftBukkit adds 90 degrees; native yaw 0 matches the fixed 1.8 tilt.
@@ -678,14 +688,14 @@ public final class ClassicCombat implements Listener {
                 return RodResult.APPLIED;
             }
         }
-        discardRod(current, previousImmunity, previousDamage);
+        discardContact(current, previousImmunity, previousDamage);
         return RodResult.REJECTED;
     }
-    private void discardRod(RodScope current, int previousImmunity, double previousDamage) {
+    private void discardContact(ContactScope current, int previousImmunity, double previousDamage) {
         LivingEntity victim = current.victim;
         Settings config = current.settings;
         // Remove only this rod's state, never a newer hit installed by a nested listener.
-        rodHits.computeIfPresent(victim.getUniqueId(), (id, stamp) ->
+        contactHits.computeIfPresent(victim.getUniqueId(), (id, stamp) ->
                 stamp.settings == config && stamp.damage == current.damage ? null : stamp);
         if (settings.get() == config && current.damage != null && victim.getLastDamageCause() == current.damage
                 && current.damage.getDamage() == 0 && current.damage.getFinalDamage() == 0
@@ -709,8 +719,17 @@ public final class ClassicCombat implements Listener {
     /** Non-player entities may emit native KB during damage(0); apply the classic vector once afterwards. */
     @EventHandler(priority = EventPriority.LOWEST)
     public void nativeRodDamageKnockback(EntityKnockbackEvent event) {
-        RodScope rod = rodScope.get();
-        if (rod != null && rod.damaging && event.getEntity() == rod.victim) event.setCancelled(true);
+        ContactScope rod = contactScope.get();
+        if (rod == null || event.getEntity() != rod.victim) return;
+        if (rod.damaging) event.setCancelled(true);
+        else if (rod.type == HitType.EGG_SNOWBALL && rod.requested == null && event.getCause() == EntityKnockbackEvent.Cause.UNKNOWN)
+            rod.requested = event;
+    }
+    /** A veto in either public profile event must not leak the fallback native 0.4 push. */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void guardThrowableVector(EntityKnockbackEvent event) {
+        ContactScope contact = contactScope.get();
+        if (contact != null && contact.requested == event && !prepared.containsKey(event)) event.setCancelled(true);
     }
     private boolean trackJump(Player player, Settings config) {
         if (!CombatTracker.owns(player)) return false;
@@ -761,7 +780,7 @@ public final class ClassicCombat implements Listener {
         UUID id = event.getEntity().getUniqueId();
         clear(id); managed.remove(id);
     }
-    private void clear(UUID id) { hits.remove(id); pending.remove(id); grounds.remove(id); jumps.clear(id); clickDensity.clear(id); rodHits.remove(id); }
+    private void clear(UUID id) { hits.remove(id); pending.remove(id); grounds.remove(id); jumps.clear(id); clickDensity.clear(id); contactHits.remove(id); }
     public long preventedHits() { return preventedHits.sum(); }
     public long preventedComponents() { return preventedComponents.sum(); }
     public long applied() { return applied.sum(); }
@@ -770,6 +789,6 @@ public final class ClassicCombat implements Listener {
         // Paper owns all entities here. Folia disallows scheduling new plugin tasks during disable;
         // persistent immunity markers are recovered on the next enable/join, modifiers are transient.
         for (LivingEntity entity : new ArrayList<>(managed.values())) if (CombatTracker.owns(entity)) restore(entity);
-        hits.clear(); pending.clear(); velocityEvents.clear(); prepared.clear(); grounds.clear(); jumps.clear(); rodHits.clear(); managed.clear(); rodScope.remove();
+        hits.clear(); pending.clear(); velocityEvents.clear(); prepared.clear(); grounds.clear(); jumps.clear(); contactHits.clear(); managed.clear(); contactScope.remove();
     }
 }

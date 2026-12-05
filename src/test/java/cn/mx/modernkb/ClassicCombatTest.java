@@ -674,6 +674,65 @@ public class ClassicCombatTest {
         var stronger = damage(); when(stronger.getFinalDamage()).thenReturn(10d);
         classic.guardDamage(stronger); verify(stronger).setCancelled(true);
     }
+    private ProjectileHitEvent thrown(Class<? extends Projectile> type) {
+        Projectile direct = mock(type);
+        when(direct.getUniqueId()).thenReturn(UUID.randomUUID()); when(direct.getShooter()).thenReturn(attacker);
+        when(direct.getVelocity()).thenReturn(new Vector(0, 0, 1));
+        bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(direct)).thenReturn(true);
+        return new ProjectileHitEvent(direct, victim);
+    }
+    private EntityDamageByEntityEvent resolveThrow(ClassicThrowables throwsListener, ProjectileHitEvent collision) {
+        var direct = collision.getEntity();
+        throwsListener.collision(collision);
+        DamageSource source = mock(DamageSource.class); when(source.getDirectEntity()).thenReturn(direct);
+        var damage = new EntityDamageByEntityEvent(direct, victim, EntityDamageEvent.DamageCause.PROJECTILE, source, 0);
+        throwsListener.damage(damage); when(victim.getLastDamageCause()).thenReturn(damage);
+        return damage;
+    }
+    private void spend(ClassicThrowables throwsListener, ProjectileHitEvent collision) {
+        throwsListener.removed(new EntityRemoveEvent(collision.getEntity(), EntityRemoveEvent.Cause.HIT));
+    }
+    private void throwableEvents(boolean veto) {
+        when(tracker.context(eq(victim), any(), anyString(), anyBoolean()))
+                .thenReturn(KnockbackMathTest.hit(HitType.EGG_SNOWBALL, true, false, false, 1, false));
+        doAnswer(call -> { ((Runnable)call.getArgument(4)).run(); return null; }).when(tracker)
+                .withSource(eq(attacker), eq(victim), any(Projectile.class), eq(HitType.EGG_SNOWBALL), any());
+        doAnswer(call -> {
+            var kb = new EntityKnockbackEvent(victim, EntityKnockbackEvent.Cause.UNKNOWN, new Vector(0, .4, .4));
+            classic.nativeRodDamageKnockback(kb);
+            if (!veto) listener.knockback(kb);
+            classic.guardThrowableVector(kb); classic.finishedKnockback(kb);
+            assertEquals(veto, kb.isCancelled()); return null;
+        }).when(victim).knockback(anyDouble(), anyDouble(), anyDouble());
+    }
+    @Test public void alternatingEggAndSnowballShareOneWindowWithSwordAndNeverDealDamageTwice() {
+        var l = new ClassicThrowables(plugin, () -> settings, store, tracker, classic); throwableEvents(false);
+        var egg = thrown(Egg.class); resolveThrow(l, egg); spend(l, egg); spend(l, egg);
+        when(victim.getTicksLived()).thenReturn(103);
+        var early = thrown(Snowball.class); resolveThrow(l, early); spend(l, early);
+        assertTrue(densityClick(attacker, victim).isCancelled());
+        assertEquals(1, classic.applied());
+        when(victim.getTicksLived()).thenReturn(110);
+        var next = thrown(Snowball.class); resolveThrow(l, next); spend(l, next);
+        assertEquals(2, classic.applied()); verify(victim, times(2)).playHurtAnimation(-90f);
+        verify(victim, never()).damage(anyDouble(), any(DamageSource.class));
+    }
+    @Test public void cancelledCollisionDamageOrProfileCannotPushOrLockTheNextHit() {
+        var l = new ClassicThrowables(plugin, () -> settings, store, tracker, classic); throwableEvents(true);
+        var cancelled = thrown(Egg.class); resolveThrow(l, cancelled).setCancelled(true); spend(l, cancelled);
+        var late = thrown(Snowball.class); resolveThrow(l, late); late.setCancelled(true); spend(l, late);
+        verify(victim, never()).knockback(anyDouble(), anyDouble(), anyDouble());
+        var veto = thrown(Egg.class); resolveThrow(l, veto); spend(l, veto);
+        assertEquals(0, classic.applied()); assertFalse(densityClick(attacker, victim).isCancelled());
+        verify(victim, never()).playHurtAnimation(anyFloat());
+    }
+    @Test public void modernModeOrMissingNativeDamageNeverCreatesAThrowableHit() {
+        var l = new ClassicThrowables(plugin, () -> settings, store, tracker, classic);
+        var ignored = thrown(Egg.class); l.collision(ignored); spend(l, ignored);
+        settings = settings.withMode(CombatMode.MODERN, ClassicSettings.defaults());
+        var modern = thrown(Snowball.class); resolveThrow(l, modern); spend(l, modern);
+        verify(victim, never()).knockback(anyDouble(), anyDouble(), anyDouble());
+    }
     private FishHook rodHook() {
         FishHook hook = mock(FishHook.class); when(hook.getVelocity()).thenReturn(new Vector(1, 0, 0));
         HookTestState.install(hook);

@@ -10,6 +10,19 @@ import static org.junit.Assert.*;
 
 public class ModeFilesTest {
     @Rule public TemporaryFolder temporary = new TemporaryFolder();
+    @Test public void throwableProfileUpgradesAndReloadsIndependentlyOfRodAndModern() throws Exception {
+        Path root = temporary.getRoot().toPath(); var files = new ModeFiles(root); files.initialize();
+        Path profiles = root.resolve("classic/profiles.yml"), routes = root.resolve("classic/config.yml");
+        var old = YamlFiles.load(profiles); old.set("profiles.egg_snowball", null); YamlFiles.save(profiles, old);
+        var routing = YamlFiles.load(routes); routing.set("profiles.egg-snowball", null); YamlFiles.save(routes, routing);
+        var upgraded = files.load(CombatMode.CLASSIC);
+        assertEquals("egg_snowball", upgraded.select(KnockbackMathTest.hit(HitType.EGG_SNOWBALL, true, false, false, 1, false), "default"));
+        var edited = YamlFiles.load(profiles); edited.set("profiles.egg_snowball.classic.horizontal", .62); YamlFiles.save(profiles, edited);
+        var reloaded = files.load(CombatMode.CLASSIC);
+        assertEquals(.62, reloaded.profiles().get("egg_snowball").classic().horizontalAir(), 0);
+        assertEquals(.50, reloaded.profiles().get("fishing_rod").classic().horizontalAir(), 0);
+        assertFalse(files.load(CombatMode.MODERN).profiles().containsKey("egg_snowball"));
+    }
     @Test public void firstStartCreatesBothModesAndRestartsInSavedMode() throws Exception {
         Path root = temporary.getRoot().toPath();
         ModeFiles files = new ModeFiles(root); files.initialize();
