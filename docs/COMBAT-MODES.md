@@ -48,7 +48,7 @@ classic 默认 `stop_sprint: false`，与旧 KnockbackManager 的同名字段一
 
 同一受击者共享窗口，防止更高伤害绕过原生免疫造成叠刀。攻击前先拦截，伤害事件兜底；不会逐击清空 noDamageTicks 或延迟重放速度。默认取消横扫伤害和横扫 KB，让刀剑攻击只处理目标。
 
-2.2.0 限制 jump reset 的反向动量，至少保留本次实际水平推力的 25%。另新增 `click-density-enabled: true`，按当前与前一 tick 中较密集的一组实体攻击尝试，在新近战受击时最多额外减少 20% 的水平退速；与 jump reset 共用下限，受击保护期内的密集攻击不能增加伤害或对方 KB。配置自动补齐，详见 [CPS 密度](CLICK-DENSITY.md)。
+2.2.0 限制 jump reset 的反向动量，至少保留本次实际水平推力的 25%。另新增 `click-density-enabled: true`，3.4.0 起兼顾瞬时密集攻击与最近 10 tick 的持续对点，在新近战受击时最多额外减少 20% 的水平退速；与 jump reset 共用下限，受击保护期内的密集攻击不能增加伤害或对方 KB。配置自动补齐，详见 [CPS 密度](CLICK-DENSITY.md)。
 
 classic 接收端屏蔽 `minecraft:entity.player.attack.sweep` 横扫音效，2.0.3 同时屏蔽 `SWEEP_ATTACK` 横扫剑气粒子。核心在伤害事件之前就播放横扫声，所以需要在现有客户端规则中过滤音效/粒子包及组合包，不能只取消横扫伤害。受伤、暴击和鱼竿声音以及暴击/伤害粒子正常；切回 modern、排除玩家或卸载时恢复。此规则随 classic 生效，无新增配置项；即使显式关闭 disable-sweep，classic 仍然屏蔽横扫声音和剑气。普通挥手动画保留。
 

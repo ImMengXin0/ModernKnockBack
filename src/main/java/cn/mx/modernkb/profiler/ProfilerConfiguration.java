@@ -147,7 +147,7 @@ public final class ProfilerConfiguration {
         d.put("combat.yml.stop_sprint", "false 使用客户端 START/STOP 疾跑状态；true 接受服务端攻击后的原生疾跑重置。");
         d.put("combat.yml.jump-reset-enabled", "Classic 是否在已确认的主动跳跃窗口内保留部分旧动量；反向抵消仍受保护下限约束。");
         d.put("combat.yml.jump-reset-window-ticks", "Classic 已确认主动跳跃后允许 jump reset 的服务器 tick 窗口。");
-        d.put("combat.yml.click-density-enabled", "Classic 是否允许当前或前一 tick 的密集实体攻击尝试适度减少自身水平退速；收益封顶，不增加伤害频率。");
+        d.put("combat.yml.click-density-enabled", "Classic 是否按瞬时双击和最近 10 tick 的持续实体攻击选取较高的水平减退比例，最多 20%。");
         d.put("combat.yml.legacy-hit-effects", "Classic 使用旧版受击观感，过滤现代强弱击提示音和伤害指示粒子，保留正常受击反馈。");
         d.put("combat.yml.legacy-axe-damage", "Classic 对适用的普通斧头使用 1.8 基础伤害；自定义攻击属性等例外仍保留原值。");
         d.put("effective.classic.rod-hit-interval-ticks", "实际鱼竿受击保护 tick，取近战与鱼竿受击间隔的最大值；仅 Classic 生效。");

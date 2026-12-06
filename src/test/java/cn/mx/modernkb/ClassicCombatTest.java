@@ -288,6 +288,17 @@ public class ClassicCombatTest {
         verify(victim, never()).setVelocity(any());
         verify(attacker, never()).setVelocity(any());
     }
+    @Test public void sustainedAttacksDuringProtectionReduceOnlyTheClickersNextIncomingMelee() {
+        classic.acceptedDamage(damage());
+        for (int tick = 100; tick < 110; tick++) {
+            when(attacker.getTicksLived()).thenReturn(tick);
+            when(victim.getTicksLived()).thenReturn(tick);
+            assertTrue(densityClick(attacker, victim).isCancelled());
+        }
+        assertEquals(-0.4 * 0.88, incomingHorizontal(attacker, victim, HitType.MELEE), 1e-12);
+        assertEquals(0.4, incomingHorizontal(victim, attacker, HitType.MELEE), 1e-12);
+        assertEquals(10, classic.preventedHits());
+    }
     @Test public void hurtWindowClicksCountButCannotOpenDamageOrStackKnockback() {
         classic.acceptedDamage(damage());
         for (int i = 0; i < 100; i++) assertTrue(densityClick(attacker, victim).isCancelled());

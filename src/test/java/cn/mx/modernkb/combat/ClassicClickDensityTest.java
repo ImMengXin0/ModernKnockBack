@@ -22,11 +22,46 @@ public class ClassicClickDensityTest {
         // Querying another hit never multiplies or consumes a persistent KB value.
         assertEquals(0.2, density.reduction(player, 100, configuration), 1e-12);
     }
-    @Test public void sustainedOneClickPerTickNeverBecomesABurst() {
-        for (int tick = 100; tick < 160; tick++) {
+    @Test public void thirtyCpsStartsStrongAndTwentyCpsKeepsABoundedReductionThenFadesOnRelease() {
+        for (int tick = 0; tick < 20; tick++) clicks(1 + tick % 2, tick);
+        assertEquals(0.20, density.reduction(player, 19, configuration), 1e-12);
+        double previous = 0.20;
+        for (int tick = 20; tick < 40; tick++) {
             clicks(1, tick);
-            assertEquals(0, density.reduction(player, tick, configuration), 0);
+            double reduction = density.reduction(player, tick, configuration);
+            assertTrue(reduction <= previous && reduction >= 0.12);
+            previous = reduction;
         }
+        assertEquals(0.12, previous, 1e-12);
+        assertEquals(0.12, density.reduction(player, 40, configuration), 1e-12);
+        assertEquals(0.08, density.reduction(player, 41, configuration), 1e-12);
+        assertEquals(0.04, density.reduction(player, 42, configuration), 1e-12);
+        assertEquals(0, density.reduction(player, 43, configuration), 0);
+        clicks(1, 44);
+        assertEquals(0, density.reduction(player, 44, configuration), 0);
+    }
+    @Test public void normalCadenceAndThirteenCpsHaveDifferentSteadyReturns() {
+        for (int cps : new int[] {7, 8, 13}) {
+            density.clear();
+            int previous = 0;
+            for (int tick = 0; tick < 80; tick++) {
+                int total = (tick + 1) * cps / 20;
+                if (total > previous) {
+                    clicks(total - previous, tick);
+                    double reduction = density.reduction(player, tick, configuration);
+                    if (cps <= 8) assertEquals(0, reduction, 0);
+                    else if (tick >= 10) assertTrue(reduction >= 0.04 && reduction <= 0.06);
+                }
+                previous = total;
+            }
+        }
+    }
+    @Test public void sustainedWindowSurvivesTickWrapAndDropsOnIdleEvenWithoutReads() {
+        int start = Integer.MAX_VALUE - 4;
+        for (int i = 0; i < 10; i++) clicks(1, start + i);
+        assertEquals(0.12, density.reduction(player, start + 9, configuration), 1e-12);
+        clicks(1, start + 13);
+        assertEquals(0, density.reduction(player, start + 13, configuration), 0);
     }
     @Test public void burstSurvivesOneBoundaryAndExpiresEvenWhenOrdinaryClicksContinue() {
         clicks(5, 100);

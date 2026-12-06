@@ -1,4 +1,4 @@
-# ModernKnockBack 3.3.0
+# ModernKnockBack 3.4.0
 
 Minecraft 1.21.11 / Java 21+。本页只说明 Classic、Modern 配置参数和管理命令。
 
@@ -102,7 +102,7 @@ tick 按服务器 tick 计；20 TPS 时 10 tick 约为 500 毫秒。这里的间
 | `stop_sprint` | `false` 时按客户端疾跑状态计算 KB，攻击后的服务器疾跑重置不会消耗下一刀的疾跑加成；玩家主动停止疾跑仍生效。`true` 时按服务器疾跑状态计算。 |
 | `jump-reset-enabled` | 是否识别并应用 jump reset 的动量保留。反向动量最多抵消本次水平推力的 75%，保留至少 25% 前向推力。 |
 | `jump-reset-window-ticks` | 确认跳跃输入、跳跃事件及成功移动的有效窗口长度，默认 `2` tick。 |
-| `click-density-enabled` | 是否按受击者最近 tick 的密集实体攻击尝试减少自身水平退速。2/3/4/5 次约减少 5%/10%/15%/20%，最高 20%；不增加对方 KB 或伤害，也不缩短受击间隔。 |
+| `click-density-enabled` | 同时采样瞬时双击与最近 10 tick 的持续对点，取较强的一项，最多减少自身沿受击方向的水平退速 20%。20 TPS 下，稳定 13 CPS 约减 4–6%，20 CPS 减 12%。停手 4 tick 清零。 |
 | `legacy-axe-damage` | 是否在 Classic 中把标准木／金、石、铁、钻石斧基础总伤害适配为 1.8 数值 4/5/6/7。它改变伤害，不是 KB 参数。 |
 
 旧字段 `reset-sprint-on-hit` 仅作兼容：未设置 `stop_sprint` 时可代替它；不要同时设置相反的值。
