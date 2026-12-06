@@ -60,23 +60,26 @@ public class ClassicJumpLifecycleTest {
         combat.jump(new PlayerJumpEvent(player, from(), to()));
         combat.move(new PlayerMoveEvent(player, from(), to()));
     }
-    private double vertical() {
+    private void assertAirHit(boolean reset) {
         var context = new HitContext(player.getUniqueId(), null, null, HitType.MELEE,
                 CombatantKind.PLAYER, CombatantKind.PLAYER, "ENTITY_ATTACK", false, false, false, 1, false);
         var event = mock(EntityKnockbackEvent.class);
         when(event.getEntity()).thenReturn(player);
         when(event.getCause()).thenReturn(EntityKnockbackEvent.Cause.ENTITY_ATTACK);
-        when(event.getKnockback()).thenReturn(new Vector(0.4, 0.24775, 0));
+        when(event.getKnockback()).thenReturn(new Vector(0.4, 0.24775, 0.1)); // After the fallback adds half of motion, the hit points along +X.
         var result = combat.calculate(event, context, KnockbackMathTest.profile(), settings);
         assertNotNull(result);
-        return motion.clone().add(result.impulse()).getY();
+        Vector after = motion.clone().add(result.impulse());
+        assertEquals(reset ? 0.8 : 0.4, after.getX(), 1e-12);
+        assertEquals(reset ? -0.1 : 0, after.getZ(), 1e-12);
+        assertEquals(0.24775, after.getY(), 1e-12);
     }
     @Test public void jumpEventsDriveCalculationAndFalseLiftKeepsOrdinaryAirVector() {
         combat.jump(new PlayerJumpEvent(player, from(), to()));
         combat.move(new PlayerMoveEvent(player, from(), to()));
-        assertEquals(0.24775, vertical(), 1e-12);
+        assertAirHit(false);
         accepted();
-        assertEquals(0.45775, vertical(), 1e-12);
+        assertAirHit(true);
     }
     @Test public void lateMovementCancellationCannotGrantHalfMomentum() {
         combat.input(new PlayerInputEvent(player, input));
@@ -84,48 +87,48 @@ public class ClassicJumpLifecycleTest {
         PlayerMoveEvent movement = new PlayerMoveEvent(player, from(), to());
         combat.move(movement);
         movement.setCancelled(true);
-        assertEquals(0.24775, vertical(), 1e-12);
+        assertAirHit(false);
     }
     @Test public void excludedPlayersAndPlayerShapedBotsDiscardJumpEvidence() {
         accepted();
         when(players.get(player.getUniqueId())).thenReturn(new PlayerStore.Preference("default", true));
-        assertEquals(0.24775, vertical(), 1e-12);
+        assertAirHit(false);
         when(players.get(player.getUniqueId())).thenReturn(new PlayerStore.Preference("default", false));
-        assertEquals(0.24775, vertical(), 1e-12);
+        assertAirHit(false);
         accepted();
         when(tracker.kind(player)).thenReturn(CombatantKind.BOT);
-        assertEquals(0.24775, vertical(), 1e-12);
+        assertAirHit(false);
         when(tracker.kind(player)).thenReturn(CombatantKind.PLAYER);
-        assertEquals(0.24775, vertical(), 1e-12);
+        assertAirHit(false);
     }
     @Test public void flyingSwimmingGlidingAndVehiclesCannotGrantJumpReset() {
         accepted(); when(player.isFlying()).thenReturn(true);
-        assertEquals(0.24775, vertical(), 1e-12);
+        assertAirHit(false);
         when(player.isFlying()).thenReturn(false);
         accepted(); when(player.isSwimming()).thenReturn(true);
-        assertEquals(0.24775, vertical(), 1e-12);
+        assertAirHit(false);
         when(player.isSwimming()).thenReturn(false);
         accepted(); when(player.isGliding()).thenReturn(true);
-        assertEquals(0.24775, vertical(), 1e-12);
+        assertAirHit(false);
         when(player.isGliding()).thenReturn(false);
         accepted(); when(player.isInsideVehicle()).thenReturn(true);
-        assertEquals(0.24775, vertical(), 1e-12);
+        assertAirHit(false);
     }
     @Test public void reloadAndLifecycleChangesClearARecentJump() {
         accepted(); combat.refreshAll();
-        assertEquals(0.24775, vertical(), 1e-12);
+        assertAirHit(false);
         accepted(); combat.teleport(new PlayerTeleportEvent(player, from(), to()));
-        assertEquals(0.24775, vertical(), 1e-12);
+        assertAirHit(false);
         accepted();
         PlayerRespawnEvent respawn = mock(PlayerRespawnEvent.class); when(respawn.getPlayer()).thenReturn(player);
         combat.respawn(respawn);
-        assertEquals(0.24775, vertical(), 1e-12);
+        assertAirHit(false);
         accepted();
         PlayerQuitEvent quit = mock(PlayerQuitEvent.class); when(quit.getPlayer()).thenReturn(player);
         combat.quit(quit);
-        assertEquals(0.24775, vertical(), 1e-12);
+        assertAirHit(false);
         accepted(); combat.close();
-        assertEquals(0.24775, vertical(), 1e-12);
+        assertAirHit(false);
     }
     @Test public void modernEventsCannotLeaveEvidenceWhenReturningToClassic() {
         accepted();
@@ -134,7 +137,7 @@ public class ClassicJumpLifecycleTest {
         combat.jump(new PlayerJumpEvent(player, from(), to()));
         combat.move(new PlayerMoveEvent(player, from(), to()));
         settings = settings.withMode(CombatMode.CLASSIC, ClassicSettings.defaults());
-        assertEquals(0.24775, vertical(), 1e-12);
+        assertAirHit(false);
     }
     @Test public void disabledJumpResetClearsCandidateAndDoesNotRestoreItWhenEnabled() {
         accepted();
@@ -142,7 +145,7 @@ public class ClassicJumpLifecycleTest {
         combat.input(new PlayerInputEvent(player, input));
         combat.jump(new PlayerJumpEvent(player, from(), to()));
         settings = settings.withMode(CombatMode.CLASSIC, ClassicSettings.defaults());
-        assertEquals(0.24775, vertical(), 1e-12);
+        assertAirHit(false);
     }
     @Test public void foreignRegionEventsDoNotReadOrMutatePlayerState() {
         bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(player)).thenReturn(false);

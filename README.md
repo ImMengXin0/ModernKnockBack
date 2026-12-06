@@ -1,4 +1,4 @@
-# ModernKnockBack 3.4.0
+# ModernKnockBack 3.5.0
 
 Minecraft 1.21.11 / Java 21+。本页只说明 Classic、Modern 配置参数和管理命令。
 
@@ -71,7 +71,7 @@ Classic 参数是目标速度值，不是格数。普通默认值：水平 `0.4`
 | `classic.horizontal-ground` / `classic.horizontal-air` | 地面／空中的基础水平速度，不含疾跑和击退附魔加成。 |
 | `classic.vertical-ground` / `classic.vertical-air` | 地面／空中的基础 Y 速度。 |
 | `classic.horizontal-retention` | 受击前水平动量保留比例。`0` 不保留，`0.5` 保留一半。 |
-| `classic.vertical-retention` | 受击前垂直动量保留比例。 |
+| `classic.vertical-retention` | 受击前垂直动量保留比例。普通受击和 jump reset 都使用此值；设为 `0` 时不会把起跳速度叠加到本次上推。 |
 | `classic.sprint-horizontal` | 疾跑近战的额外水平速度。 |
 | `classic.sprint-vertical` | 有疾跑或击退附魔带来的水平加成时，额外增加一次 Y 速度。 |
 | `classic.enchantment-horizontal` | 击退附魔每级增加的水平速度，默认每级 `0.5`。 |
@@ -100,7 +100,7 @@ tick 按服务器 tick 计；20 TPS 时 10 tick 约为 500 毫秒。这里的间
 | `legacy-hit-effects` | `true` 时隐藏部分现代攻击提示粒子和提示音，保留受击变红、受伤声及暴击／附魔反馈；不改变伤害和 KB。 |
 | `protect-velocity-from-sync` | 是否在速度事件中保护本次 Classic 速度，降低同步插件覆盖该速度的可能。 |
 | `stop_sprint` | `false` 时按客户端疾跑状态计算 KB，攻击后的服务器疾跑重置不会消耗下一刀的疾跑加成；玩家主动停止疾跑仍生效。`true` 时按服务器疾跑状态计算。 |
-| `jump-reset-enabled` | 是否识别并应用 jump reset 的动量保留。反向动量最多抵消本次水平推力的 75%，保留至少 25% 前向推力。 |
+| `jump-reset-enabled` | 是否识别并应用 jump reset 的水平动量保留。反向动量最多抵消本次水平推力的 75%，保留至少 25% 前向推力。 |
 | `jump-reset-window-ticks` | 确认跳跃输入、跳跃事件及成功移动的有效窗口长度，默认 `2` tick。 |
 | `click-density-enabled` | 同时采样瞬时双击与最近 10 tick 的持续对点，取较强的一项，最多减少自身沿受击方向的水平退速 20%。20 TPS 下，稳定 13 CPS 约减 4–6%，20 CPS 减 12%。停手 4 tick 清零。 |
 | `legacy-axe-damage` | 是否在 Classic 中把标准木／金、石、铁、钻石斧基础总伤害适配为 1.8 数值 4/5/6/7。它改变伤害，不是 KB 参数。 |

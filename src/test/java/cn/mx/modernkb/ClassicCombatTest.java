@@ -1499,6 +1499,6 @@ public class ClassicCombatTest {
         var calculation = classic.calculate(knockback(), air, KnockbackMathTest.profile(), settings);
         assertNotNull(calculation);
         Vector finalVelocity = new Vector(0.8, 0.42, -0.2).add(calculation.impulse());
-        assertEquals(new Vector(0.8, 0.45775, -0.1), finalVelocity);
+        assertEquals(new Vector(0.8, 0.24775, -0.1), finalVelocity);
     }
 }

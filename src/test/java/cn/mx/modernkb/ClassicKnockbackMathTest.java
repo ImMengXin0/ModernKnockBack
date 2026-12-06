@@ -87,13 +87,33 @@ public class ClassicKnockbackMathTest {
                         assertEquals((ground ? 0.36075 : 0.24775) + (type.melee() ? 0.1 : 0), after.getY(), 1e-12);
                     }
     }
-    @Test public void jumpResetRetainsHalfOfExistingPlayerMotionWithoutChangingTheConfiguredPush() {
+    @Test public void jumpResetRetainsHalfOfExistingHorizontalMotionWithoutChangingTheConfiguredPush() {
         var hit = KnockbackMathTest.hit(HitType.MELEE, false, false, false, 1, false);
         Vector before = new Vector(0.8, 0.42, -0.2);
         Vector ordinary = before.clone().add(ClassicKnockbackMath.impulse(before, hit, KnockbackMathTest.profile(), attack(false, 0, 0), 0, false));
         Vector reset = before.clone().add(ClassicKnockbackMath.impulse(before, hit, KnockbackMathTest.profile(), attack(false, 0, 0), 0, false, true));
         assertEquals(new Vector(0.4, 0.24775, 0), ordinary);
-        assertEquals(new Vector(0.8, 0.45775, -0.1), reset);
+        assertEquals(new Vector(0.8, 0.24775, -0.1), reset);
+    }
+    @Test public void jumpResetWhileTradingNeverAddsLiftAboveTheProfilesOrdinaryAirHit() {
+        var hit = KnockbackMathTest.hit(HitType.MELEE, false, true, false, 1, false);
+        for (double retention : new double[]{0, 0.2, 0.8}) {
+            var profile = KnockbackMathTest.profile("classic.vertical-air", 0.361375,
+                    "classic.vertical-retention", retention, "classic.vertical-max", 0.5,
+                    "classic.sprint-vertical", 0.0, "classic.y-limit-enabled", true,
+                    "classic.vertical-after-limit", -0.08);
+            for (double density : new double[]{0, 0.2}) {
+                Vector before = new Vector(-0.3, 0.42, 0.2);
+                for (boolean limited : new boolean[]{false, false, true}) {
+                    var swing = attack(true, 0, 0);
+                    Vector ordinary = before.clone().add(ClassicKnockbackMath.impulse(before, hit, profile, swing, 0, limited, false, density));
+                    Vector reset = before.clone().add(ClassicKnockbackMath.impulse(before, hit, profile, swing, 0, limited, true, density));
+                    assertEquals(limited ? -0.08 : Math.min(0.5, 0.361375 + before.getY() * retention), ordinary.getY(), 1e-12);
+                    assertEquals(ordinary.getY(), reset.getY(), 1e-12);
+                    before = reset;
+                }
+            }
+        }
     }
     @Test public void mirroredStrafesHaveEqualStrengthWhenTheWholeFightRotates() {
         var profile = KnockbackMathTest.profile();
@@ -154,12 +174,12 @@ public class ClassicKnockbackMathTest {
                             profile, attack, 0, false, true));
                     Vector retained = reset.clone().subtract(ordinary);
                     assertEquals(before.getX() * 0.5, retained.getX(), 1e-12);
-                    assertEquals(before.getY() * 0.5, retained.getY(), 1e-12);
+                    assertEquals(0, retained.getY(), 1e-12);
                     assertEquals(before.getZ() * 0.5, retained.getZ(), 1e-12);
                     Vector local = rotate(reset, -angle);
                     assertEquals(0.4 + forwardSpeed * 0.5, local.getX(), 1e-12);
                     assertEquals(side * 0.1, local.getZ(), 1e-12);
-                    assertEquals(0.45775, local.getY(), 1e-12);
+                    assertEquals(0.24775, local.getY(), 1e-12);
                 }
     }
     @Test public void jumpResetCannotCancelOrReverseThePushAtAnyHeading() {
@@ -177,7 +197,7 @@ public class ClassicKnockbackMathTest {
                     Vector local = rotate(after, -angle);
                     assertEquals(0.1, local.getX(), 1e-12);
                     assertEquals(side * 0.1, local.getZ(), 1e-12);
-                    assertEquals(0.45775, after.getY(), 1e-12);
+                    assertEquals(0.24775, after.getY(), 1e-12);
                     assertEquals(original, before);
                     assertEquals(rotate(new Vector(1, 0, 0), angle), direction);
                 }
@@ -202,7 +222,7 @@ public class ClassicKnockbackMathTest {
         Vector before = new Vector(-2, 0.42, 0.2);
         Vector immune = before.clone().add(ClassicKnockbackMath.impulse(before, hit,
                 KnockbackMathTest.profile(), attack(false, 0, 0), 1, false, true));
-        assertEquals(new Vector(-1, 0.21, 0.1), immune);
+        assertEquals(new Vector(-1, 0, 0.1), immune);
         Vector disabledPush = before.clone().add(ClassicKnockbackMath.impulse(before, hit,
                 KnockbackMathTest.profile("classic.horizontal", 0), attack(false, 0, 0), 0, false, true));
         assertEquals(-1, disabledPush.getX(), 1e-12);
@@ -241,7 +261,7 @@ public class ClassicKnockbackMathTest {
                     KnockbackMathTest.profile(), attack(false, 0, 0), resistance, false, true, 0.2));
             assertEquals(0.4 * (1 - resistance) * 0.25, after.getX(), 1e-12);
             assertEquals(0.1, after.getZ(), 1e-12);
-            assertEquals(0.21 + 0.24775 * (1 - resistance), after.getY(), 1e-12);
+            assertEquals(0.24775 * (1 - resistance), after.getY(), 1e-12);
         }
         Vector before = new Vector(-0.3, 0.42, 0.2);
         Vector after = before.clone().add(ClassicKnockbackMath.impulse(before, hit,

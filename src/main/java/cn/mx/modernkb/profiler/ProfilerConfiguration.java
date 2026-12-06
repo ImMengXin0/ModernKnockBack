@@ -145,7 +145,7 @@ public final class ProfilerConfiguration {
         d.put("combat.yml.disable-sweep", "Classic 是否关闭横扫攻击与对应横扫效果。");
         d.put("combat.yml.protect-velocity-from-sync", "Classic 是否在速度事件中保护本次已经计算出的速度，避免同步插件再次改写。");
         d.put("combat.yml.stop_sprint", "false 使用客户端 START/STOP 疾跑状态；true 接受服务端攻击后的原生疾跑重置。");
-        d.put("combat.yml.jump-reset-enabled", "Classic 是否在已确认的主动跳跃窗口内保留部分旧动量；反向抵消仍受保护下限约束。");
+        d.put("combat.yml.jump-reset-enabled", "Classic 是否在已确认的主动跳跃窗口内保留部分水平动量；反向抵消仍受保护下限约束。");
         d.put("combat.yml.jump-reset-window-ticks", "Classic 已确认主动跳跃后允许 jump reset 的服务器 tick 窗口。");
         d.put("combat.yml.click-density-enabled", "Classic 是否按瞬时双击和最近 10 tick 的持续实体攻击选取较高的水平减退比例，最多 20%。");
         d.put("combat.yml.legacy-hit-effects", "Classic 使用旧版受击观感，过滤现代强弱击提示音和伤害指示粒子，保留正常受击反馈。");

@@ -17,7 +17,7 @@ public final class ClassicKnockbackMath {
         return impulse(before, hit, profile, attack, resistance, heightLimited, false);
     }
     /**
-     * A confirmed jump retains half the existing motion, with opposing motion capped so
+     * A confirmed jump retains at least half the existing horizontal motion, with opposing motion capped so
      * at least a quarter of the resistance-adjusted horizontal push survives along the hit.
      * It is a state flag, not another KB multiplier or a full legacy physics simulation.
      */
@@ -41,14 +41,10 @@ public final class ClassicKnockbackMath {
         } else if (attack.punch() > 0) horizontal += 0.6 * attack.punch();
         double resistanceScale = classic.respectResistance() ? 1 - Math.clamp(resistance, 0, 1) : 1;
         double horizontalPush = horizontal * resistanceScale;
-        double horizontalRetention = classic.horizontalRetention();
-        double verticalRetention = classic.verticalRetention();
-        if (jumpReset) {
-            horizontalRetention = Math.max(horizontalRetention, 0.5);
-            verticalRetention = Math.max(verticalRetention, 0.5);
-        }
+        double horizontalRetention = jumpReset ? Math.max(classic.horizontalRetention(), 0.5) : classic.horizontalRetention();
+        // A confirmed jump changes horizontal momentum only; use the ordinary profile for lift.
         Vector result = new Vector(before.getX() * horizontalRetention + direction.getX() * horizontalPush,
-                Math.min(classic.verticalMax(), before.getY() * verticalRetention + vertical * resistanceScale),
+                Math.min(classic.verticalMax(), before.getY() * classic.verticalRetention() + vertical * resistanceScale),
                 before.getZ() * horizontalRetention + direction.getZ() * horizontalPush);
         if (jumpReset && melee && horizontalPush > 0) {
             double minimumForward = horizontalPush * JUMP_RESET_MIN_FORWARD_FRACTION;

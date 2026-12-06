@@ -44,7 +44,7 @@ classic 默认 `stop_sprint: false`，与旧 KnockbackManager 的同名字段一
 
 需要关闭疾跑重置时，将服务器 classic/combat.yml 中的 `reset-sprint-on-hit: true` 替换为 `stop_sprint: false`，再执行 `/mkb reload`。也可将旧字段改为 false。旧字段兼容为同义别名，两个值相互矛盾时校验失败，不改变当前模式；已有值不会自动覆盖。
 
-`jump-reset-enabled: true` 时，2.0.4 起同时核对跳跃输入、Paper 跳跃事件和对应的成功移动。单纯离地或正向 Y 速度不能建立 jump reset；被取消或重定向的移动、飞行/滑翔/游泳/载具和 Bot 不使用该技巧。输入与移动在同 tick 内先后到达均可识别，后续松开跳跃键不取消已成功的起跳；下一 tick 新按的跳跃不能追溯改变之前的击飞。命中发生在 `jump-reset-window-ticks`（默认 2 tick，含边界）内且玩家仍有向上速度时，classic 保留命中前水平与垂直速度的至少一半，再叠加经典推力。它不改变主要 KB 参数。客户端未提供跳跃输入时采用普通空中向量；该规则是技巧模拟，不是完整 1.8 物理还原。
+`jump-reset-enabled: true` 时，2.0.4 起同时核对跳跃输入、Paper 跳跃事件和对应的成功移动。单纯离地或正向 Y 速度不能建立 jump reset；被取消或重定向的移动、飞行/滑翔/游泳/载具和 Bot 不使用该技巧。输入与移动在同 tick 内先后到达均可识别，后续松开跳跃键不取消已成功的起跳；下一 tick 新按的跳跃不能追溯改变之前的击飞。命中发生在 `jump-reset-window-ticks`（默认 2 tick，含边界）内且玩家仍有向上速度时，Classic 对命中前水平速度应用至少 0.5 的保留率，再叠加水平推力。垂直速度按普通空中受击公式计算，不因 jump reset 提高保留率。客户端未提供跳跃输入时采用普通空中向量；该规则是技巧模拟，不是完整 1.8 物理还原。
 
 同一受击者共享窗口，防止更高伤害绕过原生免疫造成叠刀。攻击前先拦截，伤害事件兜底；不会逐击清空 noDamageTicks 或延迟重放速度。默认取消横扫伤害和横扫 KB，让刀剑攻击只处理目标。
 
@@ -75,7 +75,7 @@ Paper delta = finalVelocity - beforeVelocity
 | 最终垂直上限 | 0.5 |
 | 高度锁定 | 默认关闭，空中 Y 不依赖上一次连击高度 |
 | 疾跑重置 | `combat.yml` 默认 `stop_sprint: false`；客户端仍处于疾跑时保留下一刀附加 |
-| jump reset | `combat.yml` 默认开启；输入及移动确认的最近 2 tick 起跳、有向上速度时保留至少半动量 |
+| jump reset | `combat.yml` 默认开启；输入及移动确认的最近 2 tick 起跳、有向上速度时保留至少一半水平动量，Y 按 profile 计算 |
 
 旧天坑代码直接覆盖旧速度，默认动量保留 0。1.2.1 默认配置将主要 KB 参数从 14 项缩为 5 项：classic.horizontal、vertical-ground、vertical-air、sprint-horizontal、sprint-vertical。horizontal 同时指定地面和空中水平；每个 profile 可独立覆盖。classic 计算不再套用通用 horizontal/vertical、modern 倍率或 limits 增量限幅；这些字段继续供现代/未使用 classic 公式的事件路径使用。抗击退默认保留，自算推力只缩放一次。
 

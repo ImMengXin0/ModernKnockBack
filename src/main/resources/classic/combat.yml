@@ -24,8 +24,8 @@ protect-velocity-from-sync: true
 # 玩家主动停止疾跑仍立即生效；true 则按服务器实体状态计算，接受原生攻击重置。
 # 兼容旧字段 reset-sprint-on-hit；升级时请替换旧字段，勿保留相互矛盾的两个值。
 stop_sprint: false
-# 核对跳跃输入、跳跃事件及成功移动后，在短窗口内保留半动量，模拟 jump reset。
-# 反向动量最多抵消本次实际水平推力的 75%，至少保留 25%；侧向动量和跳跃 Y 不受此限制。
+# 核对跳跃输入、跳跃事件及成功移动后，在短窗口内保留至少一半水平动量，模拟 jump reset。
+# 反向动量最多抵消本次实际水平推力的 75%，至少保留 25%；侧向动量不受此限制。Y 与普通受击共用 classic.vertical-retention。
 # 普通击飞、取消/重定向的移动不算主动跳跃；窗口按受击者服务器 tick 计时。
 jump-reset-enabled: true
 jump-reset-window-ticks: 2
