@@ -44,7 +44,7 @@ public interface RodVelocity {
         };
     }
 
-    /** Symbols are resolved at enable; the plugin is already restricted to 1.21.11. */
+    /** Resolve the tracker and the version-specific dirty flag at enable. */
     static RodVelocity forServer() throws ReflectiveOperationException {
         Class<?> entity = Class.forName("net.minecraft.world.entity.Entity");
         Class<?> player = Class.forName("net.minecraft.server.level.ServerPlayer");
@@ -54,7 +54,7 @@ public interface RodVelocity {
         Method broadcast = tracked.getReturnType().getMethod("sendToTrackingPlayersAndSelf", packet);
         Field connection = player.getField("connection");
         Method send = connection.getType().getMethod("send", packet);
-        Field dirty = entity.getField("hurtMarked");
+        Field dirty = ServerSymbols.velocityDirty(entity);
         Constructor<?> motion = Class.forName("net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket")
                 .getConstructor(entity);
         return immediate(new Transport() {

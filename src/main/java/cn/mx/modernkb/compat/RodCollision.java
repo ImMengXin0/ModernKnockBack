@@ -24,7 +24,7 @@ public interface RodCollision {
                 return target instanceof LivingEntity living ? living : null;
             };
         } catch (ReflectiveOperationException ex) {
-            throw new IllegalStateException("Cannot initialize 1.21.11 classic rod collision bridge", ex);
+            throw new IllegalStateException("Cannot initialize classic rod collision bridge", ex);
         }
     }
 

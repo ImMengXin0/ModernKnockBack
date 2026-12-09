@@ -40,7 +40,8 @@ public final class ModernKnockbackPlugin extends JavaPlugin implements ModernKno
 
     @Override public void onEnable() {
         try {
-            if (!Bukkit.getMinecraftVersion().equals("1.21.11")) throw new IllegalStateException("This build requires Minecraft 1.21.11 / Java 21+");
+            if (!Set.of("1.21.11", "26.1", "26.1.1", "26.1.2", "26.2", "26.3", "26.4").contains(Bukkit.getMinecraftVersion()))
+                throw new IllegalStateException("Unsupported Minecraft version: " + Bukkit.getMinecraftVersion());
             if (Bukkit.getPluginManager().getPlugin("KnockbackManager") != null)
                 throw new IllegalStateException("Remove the legacy KnockbackManager from this server to avoid double modification");
             if (DataDirectory.migrate(getDataPath().resolveSibling("ModernKnockback"), getDataPath()))

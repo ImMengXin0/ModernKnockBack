@@ -13,7 +13,7 @@ public final class LeafThrowablePush {
     private static Access access() {
         try {
             return new Access(Class.forName("org.bukkit.craftbukkit.entity.CraftPlayer").getMethod("getHandle"),
-                    Class.forName("net.minecraft.world.entity.Entity").getField("hurtMarked"));
+                    ServerSymbols.velocityDirty(Class.forName("net.minecraft.world.entity.Entity")));
         } catch (ReflectiveOperationException | LinkageError absent) { return null; }
     }
     private LeafThrowablePush() {}

@@ -716,6 +716,30 @@ public class ClassicCombatTest {
             assertEquals(veto, kb.isCancelled()); return null;
         }).when(victim).knockback(anyDouble(), anyDouble(), anyDouble());
     }
+    @Test public void nativeSnowballUsesTheSharedClassicProfileOnceAndKeepsSwordGuard() {
+        var throwsListener = new ClassicThrowables(plugin, () -> settings, store, tracker, classic);
+        var collision = thrown(Snowball.class); var damage = resolveThrow(throwsListener, collision);
+        var nativeKB = new io.papermc.paper.event.entity.EntityPushedByEntityAttackEvent(victim,
+                EntityKnockbackEvent.Cause.ENTITY_ATTACK, collision.getEntity(), new Vector(.1, .4, 0));
+        when(tracker.context(eq(victim), eq(collision.getEntity()), anyString(), anyBoolean())).thenReturn(
+                KnockbackMathTest.hit(HitType.OTHER_PROJECTILE, true, false, false, 1, false));
+        throwsListener.attributed(nativeKB); listener.knockback(nativeKB); classic.guardThrowableVector(nativeKB);
+        classic.finishedKnockback(nativeKB); spend(throwsListener, collision);
+        assertFalse(nativeKB.isCancelled()); assertFalse(damage.isCancelled());
+        assertEquals(new Vector(0,.36075,.4),nativeKB.getKnockback());
+        assertEquals(1,classic.applied()); assertTrue(densityClick(attacker, victim).isCancelled());
+        verify(victim, never()).knockback(anyDouble(), anyDouble(), anyDouble());
+        verify(victim, never()).playHurtAnimation(anyFloat());
+    }
+    @Test public void cancelledNativeSnowballIsNeverReplacedAtDiscard() {
+        var throwsListener = new ClassicThrowables(plugin, () -> settings, store, tracker, classic);
+        var collision = thrown(Snowball.class); resolveThrow(throwsListener, collision);
+        var event = new io.papermc.paper.event.entity.EntityPushedByEntityAttackEvent(victim,
+                EntityKnockbackEvent.Cause.ENTITY_ATTACK, collision.getEntity(), new Vector(.1, .4, 0));
+        event.setCancelled(true); throwsListener.attributed(event); classic.finishedKnockback(event); spend(throwsListener, collision);
+        assertEquals(0, classic.applied()); assertFalse(densityClick(attacker,victim).isCancelled());
+        verify(victim, never()).knockback(anyDouble(),anyDouble(),anyDouble());
+    }
     @Test public void alternatingEggAndSnowballShareOneWindowWithSwordAndNeverDealDamageTwice() {
         var l = new ClassicThrowables(plugin, () -> settings, store, tracker, classic); throwableEvents(false);
         var egg = thrown(Egg.class); resolveThrow(l, egg); spend(l, egg); spend(l, egg);

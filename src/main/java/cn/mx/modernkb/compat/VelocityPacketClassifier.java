@@ -20,7 +20,7 @@ final class VelocityPacketClassifier {
 
     VelocityPacketClassifier(Class<?> motion, Class<?> bundle, Class<?> explosion) throws ReflectiveOperationException {
         this.motion = motion; this.bundle = bundle; this.explosion = explosion;
-        entityId = motion.getMethod("getId");
+        entityId = ServerSymbols.getter(motion, "getId", "id");
         children = bundle.getMethod("subPackets");
     }
 
@@ -30,7 +30,7 @@ final class VelocityPacketClassifier {
     // Resolve optional diagnostics only when profiling. The flush path has no dependency on these accessors.
     private synchronized void resolveMotion() throws ReflectiveOperationException {
         if (movement != null) return;
-        Method getter = motion.getMethod("getMovement");
+        Method getter = ServerSymbols.getter(motion, "getMovement", "movement");
         Class<?> vec = getter.getReturnType();
         x = vec.getMethod("x"); y = vec.getMethod("y"); z = vec.getMethod("z"); movement = getter;
     }

@@ -1,6 +1,6 @@
 # Classic / Modern 模式调试
 
-适用于 Minecraft 1.21.11 / Java 21+。管理员执行 `/kbtest classic` 切换到无蓄力攻击与经典击退，执行 `/kbtest modern` 恢复现代战斗。权限 `modernkb.admin`，默认 OP，控制台也可执行。`/kbtest reload` 或 `/mkb reload` 重载当前模式，`/mkb status` 显示模式、配置路径、classic 向量次数和拦截计数。
+适用于 Minecraft 1.21.11（Java 21）及 26.1–26.4（Java 25），见[版本适配及对战验证](MINECRAFT-26.md)。管理员执行 `/kbtest classic` 切换到无蓄力攻击与经典击退，执行 `/kbtest modern` 恢复现代战斗。权限 `modernkb.admin`，默认 OP，控制台也可执行。`/kbtest reload` 或 `/mkb reload` 重载当前模式，`/mkb status` 显示模式、配置路径、classic 向量次数和拦截计数。
 
 ## 目录与升级
 

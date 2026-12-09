@@ -47,6 +47,7 @@ public final class KnockbackListener implements Listener {
         HitContext context = tracker.context(victim,
                 event instanceof EntityPushedByEntityAttackEvent attack ? attack.getPushedBy() : null,
                 event.getCause().name(), config.mode() == CombatMode.MODERN && config.preserveSyncY() && sync.getAsBoolean());
+        if (config.classicEnabled() && classic != null && classic.isNativeThrowable(event)) context = context.asClassicThrowable();
         Settings combat = config.combatSettings(context);
         boolean modernItem = combat != config;
         if (modernItem) {
@@ -83,6 +84,7 @@ public final class KnockbackListener implements Listener {
         event.setKnockback(result);
         if (profiler != null) profiler.applied(event, result);
         if (legacy != null) classic.prepare(event, context, config, legacy);
+        if (classic != null && combat.classicEnabled()) classic.recordRangedDelivery(event, context, combat);
         handled.increment();
         if (calculation.nativeApplied()) nativeHandled.increment();
         else if (legacy == null && profile.nativeSettings().enabled()) {

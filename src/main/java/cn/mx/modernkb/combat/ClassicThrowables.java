@@ -12,6 +12,7 @@ import org.bukkit.event.*;
 import org.bukkit.event.entity.*;
 import org.bukkit.plugin.Plugin;
 import io.papermc.paper.event.entity.EntityKnockbackEvent;
+import io.papermc.paper.event.entity.EntityPushedByEntityAttackEvent;
 
 /** Observe one native hit from collision through discard. Egg hatching and projectile removal stay native. */
 public final class ClassicThrowables implements Listener {
@@ -23,6 +24,7 @@ public final class ClassicThrowables implements Listener {
         Contact previous;
         EntityDamageByEntityEvent damage;
         Runnable restoreMark;
+        EntityKnockbackEvent nativePush;
         Contact(Settings config, ProjectileHitEvent collision, Player shooter, Player victim) {
             this.config = config; this.collision = collision; this.shooter = shooter; this.victim = victim;
             projectileId = collision.getEntity().getUniqueId(); victimId = victim.getUniqueId();
@@ -65,7 +67,23 @@ public final class ClassicThrowables implements Listener {
                 || event.getDamageSource().getDirectEntity() != c.collision.getEntity()) return;
         // Keep the real protection/damage event, including the final decision of later listeners.
         if (event.getDamage() != 0) event.setDamage(0);
+        if (classic.contactBlocked(c.victim, c.config)) { event.setCancelled(true); return; }
         c.damage = event;
+    }
+    // 26.4 can emit an attributed knockback while handling zero damage (including datapack-tagged eggs).
+    // Claim the original event even if cancelled: removal must never replace a veto with a second push.
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void attributed(EntityKnockbackEvent event) {
+        if (!(event instanceof EntityPushedByEntityAttackEvent by)
+                || event.getCause() != EntityKnockbackEvent.Cause.ENTITY_ATTACK
+                || !(by.getPushedBy() instanceof Projectile direct)) return;
+        Contact c = projectiles.get(direct.getUniqueId());
+        if (c == null || c.victim != event.getEntity() || direct != c.collision.getEntity()
+                || c.damage == null || c.collision.isCancelled() || c.config != settings.get()
+                || c.victim.getLastDamageCause() != c.damage || c.damage.getFinalDamage() != 0) return;
+        if (c.nativePush != null || c.damage.isCancelled()) { event.setCancelled(true); return; }
+        c.nativePush = event;
+        classic.claimNativeThrowable(event, direct, c.victim, c.config, c.damage);
     }
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void nativeExtra(EntityKnockbackEvent event) {
@@ -86,6 +104,10 @@ public final class ClassicThrowables implements Listener {
         if (c.restoreMark != null) c.restoreMark.run();
         if (c.config != settings.get() || c.collision.isCancelled() || c.damage == null || c.damage.isCancelled()
                 || c.damage.getDamage() != 0 || c.damage.getFinalDamage() != 0 || c.victim.getLastDamageCause() != c.damage) return;
+        if (c.nativePush != null) {
+            classic.finishNativeThrowable(c.victim, c.config, c.damage, c.nativePush);
+            return;
+        }
         classic.contactImpact(c.collision.getEntity(), c.shooter, c.victim, 0.4, c.damage);
     }
     private void forget(Contact c) {

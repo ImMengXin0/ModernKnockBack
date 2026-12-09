@@ -19,7 +19,7 @@ final class ClassicEffectFilter {
     private final Method value = Class.forName("net.minecraft.core.Holder").getMethod("value");
     private final Method location = Class.forName("net.minecraft.sounds.SoundEvent").getMethod("location");
     private final Class<?> particles = Class.forName("net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket");
-    private final Method particle = particles.getMethod("getParticle");
+    private final Method particle = ServerSymbols.getter(particles, "getParticle", "particle");
     private final Method particleType = Class.forName("net.minecraft.core.particles.ParticleOptions").getMethod("getType");
     private final Object sweepParticle = Class.forName("net.minecraft.core.particles.ParticleTypes").getField("SWEEP_ATTACK").get(null);
     private final Object damageParticle = Class.forName("net.minecraft.core.particles.ParticleTypes").getField("DAMAGE_INDICATOR").get(null);

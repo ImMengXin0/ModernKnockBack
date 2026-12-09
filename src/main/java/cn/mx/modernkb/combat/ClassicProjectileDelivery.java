@@ -1,0 +1,60 @@
+package cn.mx.modernkb.combat;
+
+import cn.mx.modernkb.api.HitType;
+import cn.mx.modernkb.config.Settings;
+import cn.mx.modernkb.config.PlayerStore;
+import io.papermc.paper.event.entity.EntityKnockbackEvent;
+import io.papermc.paper.event.entity.EntityPushedByEntityAttackEvent;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.entity.AbstractArrow;
+import org.bukkit.entity.Player;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.player.PlayerVelocityEvent;
+import org.bukkit.util.Vector;
+
+/** Use the existing tracker dispatch. Older cores can simulate one step before sending ranged KB. */
+final class ClassicProjectileDelivery {
+    private record Sample(Settings config, int tick, EntityDamageEvent damage, EntityKnockbackEvent event,
+                          Vector before, double drag, double gravity) {}
+    private final ConcurrentHashMap<UUID, Sample> samples = new ConcurrentHashMap<>();
+
+    void record(EntityKnockbackEvent event, HitType type, Settings config) {
+        if (type != HitType.ARROW && type != HitType.CROSSBOW && type != HitType.TRIDENT) return;
+        if (!(event.getEntity() instanceof Player p) || !(event instanceof EntityPushedByEntityAttackEvent by)
+                || !(by.getPushedBy() instanceof AbstractArrow arrow) || !p.hasGravity() || p.isFlying()
+                || p.isInWater() || p.isInLava() || p.isClimbing() || p.isGliding() || p.isInsideVehicle()) return;
+        var damage = p.getLastDamageCause();
+        if (damage == null || damage.isCancelled() || damage.getDamageSource().getDirectEntity() != arrow) return;
+        var gravity = p.getAttribute(Attribute.GRAVITY);
+        if (gravity == null) return;
+        double drag = .91F;
+        if (p.isOnGround()) {
+            // Same X/Z as the region-owned player; no neighbor region or chunk load.
+            var under = p.getLocation().subtract(0, .5, 0);
+            drag = .91F * under.getBlock().getType().getSlipperiness();
+        }
+        samples.put(p.getUniqueId(), new Sample(config, p.getTicksLived(), damage, event, p.getVelocity().clone(), drag, gravity.getValue()));
+    }
+    Vector consume(PlayerVelocityEvent event, Settings config, PlayerStore players) {
+        var player = event.getPlayer();
+        var s = samples.remove(player.getUniqueId());
+        if (s == null || s.config != config || players.get(player.getUniqueId()).excluded() || event.isCancelled() || s.event.isCancelled() || s.damage.isCancelled()
+                || player.getLastDamageCause() != s.damage || Integer.compareUnsigned(player.getTicksLived() - s.tick, 1) > 0) return null;
+        Vector target = s.before.clone().add(s.event.getKnockback());
+        Vector current = player.getVelocity();
+        if (!current.equals(event.getVelocity()) || !oneOrdinaryStep(target, current, s.drag, s.gravity)) return null;
+        event.setVelocity(target.clone());
+        return target;
+    }
+    static boolean oneOrdinaryStep(Vector target, Vector actual, double drag, double gravity) {
+        if (!KnockbackMath.finite(target) || !KnockbackMath.finite(actual) || target.equals(actual)) return false;
+        // Only the unmodified one-step signature. Collisions, extra impulses and custom drag keep their own motion.
+        return close(target.getX() * drag, actual.getX()) && close(target.getZ() * drag, actual.getZ())
+                && close((target.getY() - gravity) * .98F, actual.getY());
+    }
+    private static boolean close(double a, double b) { return Math.abs(a-b) <= 1e-7 * Math.max(1,Math.abs(a)); }
+    void clear(UUID id) { samples.remove(id); }
+    void clear() { samples.clear(); }
+}

@@ -1,0 +1,365 @@
+{
+  "date": "2026-12-09",
+  "build": "3.6.0-SNAPSHOT",
+  "jarSha256": "6625660c5c980da5f84a9435058d40a738201113b8b4d311ecd7e51874013b74",
+  "native": [
+    {
+      "version": "1.21.11",
+      "paperBuild": 132,
+      "paperChannel": "STABLE",
+      "selfMotion": {
+        "classic-snow": [
+          "c1cc7fff5706"
+        ],
+        "classic-egg": [
+          "c1cc7fff5706"
+        ],
+        "classic-sword": [
+          "c1cc7fff5c56"
+        ],
+        "classic-fragile-sword": [
+          "c1cc7fff5c56"
+        ],
+        "classic-armored-sword": [
+          "c1cc7fff5c56"
+        ],
+        "classic-rod": [
+          "f9ff7fff5706"
+        ],
+        "classic-burst": [
+          "c1cc7fff5706"
+        ],
+        "classic-arrow": [
+          "c1cc7fff5c56"
+        ],
+        "classic-trident": [
+          "c1cc7fff5c5a"
+        ],
+        "modern-sword": [
+          "c1cc7fff5c5a"
+        ],
+        "modern-fragile-sword": [
+          "c1cc7fff5c5a"
+        ],
+        "modern-armored-sword": [
+          "c1cc7fff5c5a"
+        ]
+      }
+    },
+    {
+      "version": "26.1.1",
+      "paperBuild": 29,
+      "paperChannel": "ALPHA",
+      "selfMotion": {
+        "classic-snow": [
+          "c1cc7fff5706"
+        ],
+        "classic-egg": [
+          "c1cc7fff5706"
+        ],
+        "classic-sword": [
+          "c1cc7fff5c56"
+        ],
+        "classic-fragile-sword": [
+          "c1cc7fff5c56"
+        ],
+        "classic-armored-sword": [
+          "c1cc7fff5c56"
+        ],
+        "classic-rod": [
+          "f9ff7fff5706"
+        ],
+        "classic-burst": [
+          "c1cc7fff5706"
+        ],
+        "classic-arrow": [
+          "c1cc7fff5c56"
+        ],
+        "classic-trident": [
+          "c1cc7fff5c5a"
+        ],
+        "modern-sword": [
+          "c1cc7fff5c5a"
+        ],
+        "modern-fragile-sword": [
+          "c1cc7fff5c5a"
+        ],
+        "modern-armored-sword": [
+          "c1cc7fff5c5a"
+        ]
+      }
+    },
+    {
+      "version": "26.1.2",
+      "paperBuild": 74,
+      "paperChannel": "STABLE",
+      "selfMotion": {
+        "classic-snow": [
+          "c1cc7fff5706"
+        ],
+        "classic-egg": [
+          "c1cc7fff5706"
+        ],
+        "classic-sword": [
+          "c1cc7fff5c56"
+        ],
+        "classic-fragile-sword": [
+          "c1cc7fff5c56"
+        ],
+        "classic-armored-sword": [
+          "c1cc7fff5c56"
+        ],
+        "classic-rod": [
+          "f9ff7fff5706"
+        ],
+        "classic-burst": [
+          "c1cc7fff5706"
+        ],
+        "classic-arrow": [
+          "c1cc7fff5c56"
+        ],
+        "classic-trident": [
+          "c1cc7fff5c5a"
+        ],
+        "modern-sword": [
+          "c1cc7fff5c5a"
+        ],
+        "modern-fragile-sword": [
+          "c1cc7fff5c5a"
+        ],
+        "modern-armored-sword": [
+          "c1cc7fff5c5a"
+        ]
+      }
+    },
+    {
+      "version": "26.2",
+      "paperBuild": 135,
+      "paperChannel": "STABLE",
+      "selfMotion": {
+        "classic-snow": [
+          "c1cc7fff5706"
+        ],
+        "classic-egg": [
+          "c1cc7fff5706"
+        ],
+        "classic-sword": [
+          "c1cc7fff5c56"
+        ],
+        "classic-fragile-sword": [
+          "c1cc7fff5c56"
+        ],
+        "classic-armored-sword": [
+          "c1cc7fff5c56"
+        ],
+        "classic-rod": [
+          "f9ff7fff5706"
+        ],
+        "classic-burst": [
+          "c1cc7fff5706"
+        ],
+        "classic-arrow": [
+          "c1cc7fff5c56"
+        ],
+        "classic-trident": [
+          "c1cc7fff5c5a"
+        ],
+        "modern-sword": [
+          "c1cc7fff5c5a"
+        ],
+        "modern-fragile-sword": [
+          "c1cc7fff5c5a"
+        ],
+        "modern-armored-sword": [
+          "c1cc7fff5c5a"
+        ]
+      }
+    },
+    {
+      "version": "26.3",
+      "paperBuild": 273,
+      "paperChannel": "STABLE",
+      "selfMotion": {
+        "classic-snow": [
+          "c1cc7fff5706"
+        ],
+        "classic-egg": [
+          "c1cc7fff5706"
+        ],
+        "classic-sword": [
+          "c1cc7fff5c56"
+        ],
+        "classic-fragile-sword": [
+          "c1cc7fff5c56"
+        ],
+        "classic-armored-sword": [
+          "c1cc7fff5c56"
+        ],
+        "classic-rod": [
+          "f9ff7fff5706"
+        ],
+        "classic-burst": [
+          "c1cc7fff5706"
+        ],
+        "classic-arrow": [
+          "c1cc7fff5c56"
+        ],
+        "classic-trident": [
+          "c1cc7fff5c5a"
+        ],
+        "modern-sword": [
+          "c1cc7fff5c5a"
+        ],
+        "modern-fragile-sword": [
+          "c1cc7fff5c5a"
+        ],
+        "modern-armored-sword": [
+          "c1cc7fff5c5a"
+        ]
+      }
+    },
+    {
+      "version": "26.4",
+      "paperBuild": 53,
+      "paperChannel": "ALPHA",
+      "selfMotion": {
+        "classic-snow": [
+          "c1cc7fff5706"
+        ],
+        "classic-egg": [
+          "c1cc7fff5706"
+        ],
+        "classic-sword": [
+          "c1cc7fff5c56"
+        ],
+        "classic-fragile-sword": [
+          "c1cc7fff5c56"
+        ],
+        "classic-armored-sword": [
+          "c1cc7fff5c56"
+        ],
+        "classic-rod": [
+          "f9ff7fff5706"
+        ],
+        "classic-burst": [
+          "c1cc7fff5706"
+        ],
+        "classic-arrow": [
+          "c1cc7fff5c56"
+        ],
+        "classic-trident": [
+          "c1cc7fff5c5a"
+        ],
+        "modern-snow": [
+          "c1cc7fff5c5a"
+        ],
+        "modern-sword": [
+          "c1cc7fff5c5a"
+        ],
+        "modern-fragile-sword": [
+          "8a337fd93333"
+        ],
+        "modern-armored-sword": [
+          "c1cc7fff5c5a"
+        ],
+        "modern-ice": [
+          "c1cc7fff5c5a"
+        ]
+      }
+    }
+  ],
+  "mixed": [
+    {
+      "attackerVictim": [
+        "26.1.x (775)",
+        "26.3"
+      ],
+      "server": "1.21.11 #132",
+      "viaVersion": "5.12.3",
+      "selfMotion": {
+        "classic-snow": [
+          "c1cc7fff5706"
+        ],
+        "classic-egg": [
+          "c1cc7fff5706"
+        ],
+        "classic-sword": [
+          "c1cc7fff5c56"
+        ],
+        "classic-fragile-sword": [
+          "c1cc7fff5c56"
+        ],
+        "classic-armored-sword": [
+          "c1cc7fff5c56"
+        ],
+        "classic-rod": [
+          "f9ff7fff5706"
+        ],
+        "classic-burst": [
+          "c1cc7fff5706"
+        ],
+        "classic-arrow": [
+          "c1cc7fff5c56"
+        ],
+        "classic-trident": [
+          "c1cc7fff5c5a"
+        ],
+        "modern-sword": [
+          "c1cc7fff5c5a"
+        ],
+        "modern-fragile-sword": [
+          "c1cc7fff5c5a"
+        ],
+        "modern-armored-sword": [
+          "c1cc7fff5c5a"
+        ]
+      }
+    },
+    {
+      "attackerVictim": [
+        "1.21.11",
+        "26.2"
+      ],
+      "server": "1.21.11 #132",
+      "viaVersion": "5.12.3",
+      "selfMotion": {
+        "classic-snow": [
+          "c1cc7fff5706"
+        ],
+        "classic-egg": [
+          "c1cc7fff5706"
+        ],
+        "classic-sword": [
+          "c1cc7fff5c56"
+        ],
+        "classic-fragile-sword": [
+          "c1cc7fff5c56"
+        ],
+        "classic-armored-sword": [
+          "c1cc7fff5c56"
+        ],
+        "classic-rod": [
+          "f9ff7fff5706"
+        ],
+        "classic-burst": [
+          "c1cc7fff5706"
+        ],
+        "classic-arrow": [
+          "c1cc7fff5c56"
+        ],
+        "classic-trident": [
+          "c1cc7fff5c5a"
+        ],
+        "modern-sword": [
+          "c1cc7fff5c5a"
+        ],
+        "modern-fragile-sword": [
+          "c1cc7fff5c5a"
+        ],
+        "modern-armored-sword": [
+          "c1cc7fff5c5a"
+        ]
+      }
+    }
+  ]
+}

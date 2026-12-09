@@ -5,7 +5,7 @@ import java.lang.reflect.*;
 import java.util.*;
 import org.bukkit.entity.Player;
 
-/** Isolated 1.21.11 team/effect adapter; never mutates a shared packet or a live scoreboard. */
+/** Version-adapted team/effect adapter; never mutates a shared packet or a live scoreboard. */
 final class TeamPacketCodec {
     private final Class<?> packet = Class.forName("net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket");
     private final Class<?> parameters = Class.forName(packet.getName() + "$Parameters");
@@ -37,7 +37,9 @@ final class TeamPacketCodec {
     TeamPacketCodec() throws ReflectiveOperationException {
         packetConstructor.setAccessible(true); method.setAccessible(true);
         for (String property : List.of("DisplayName", "PlayerPrefix", "PlayerSuffix", "Color", "NametagVisibility", "Options")) {
-            Method getter = parameters.getMethod("get" + property);
+            String component = property.equals("NametagVisibility") ? "nameTagVisibility"
+                    : Character.toLowerCase(property.charAt(0)) + property.substring(1);
+            Method getter = ServerSymbols.getter(parameters, "get" + property, component);
             String setter = switch (property) {
                 case "NametagVisibility" -> "setNameTagVisibility";
                 case "Options" -> "unpackOptions";

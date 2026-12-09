@@ -13,6 +13,10 @@ public record HitContext(UUID victim, UUID attacker, UUID source, HitType type,
         this(victim, attacker, source, type, attackerKind, victimKind, nativeCause, grounded, sprinting,
                 critical, attackCharge, syncOwnsVertical, "");
     }
+    public HitContext asClassicThrowable() {
+        return new HitContext(victim, attacker, source, HitType.EGG_SNOWBALL, attackerKind, victimKind,
+                nativeCause, grounded, false, false, Double.NaN, false);
+    }
     public HitContext withSyncVertical(boolean preserve) {
         return new HitContext(victim, attacker, source, type, attackerKind, victimKind, nativeCause,
                 grounded, sprinting, critical, attackCharge, preserve, weapon);
