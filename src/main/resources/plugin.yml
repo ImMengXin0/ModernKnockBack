@@ -1,10 +1,11 @@
-name: ModernKnockBack
-version: '3.6.0'
+name: ModernKnockBack-SHAPSHOT
+provides: [ModernKnockBack]
+version: '3.7.0'
 main: cn.mx.modernkb.ModernKnockbackPlugin
 api-version: '1.21.11'
 folia-supported: true
 description: Switchable classic and modern combat knockback profiles for Paper, Leaf, ASPaper and Folia.
-authors: [MX]
+authors: [ImMengXin]
 softdepend: [KnockbackSync, Citizens]
 commands:
   kbtest:

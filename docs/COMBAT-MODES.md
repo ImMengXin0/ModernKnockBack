@@ -5,7 +5,7 @@
 ## 目录与升级
 
 ```text
-plugins/ModernKnockBack/
+plugins/ModernKnockBack-SHAPSHOT/
   mode.yml                 # 当前模式；成功切换后保存，重启继续使用
   players.yml              # 原有玩家 profile/exclude 数据
   classic/
@@ -18,7 +18,7 @@ plugins/ModernKnockBack/
     profiles.yml           # 高版本增量/native 向量及鱼竿参数
 ```
 
-首次升级将数据目录根部的 config.yml、profiles.yml 复制到缺失的 modern 同名文件，保留已有调参；原文件保留，此后实际读取模式目录。classic 缺失文件自动生成，已存在的文件不覆盖。全新安装默认 modern，采用 responsive-pvp 起点。源码中的配置模板统一位于 src/main/resources/classic/ 和 src/main/resources/modern/，服务器实际使用 plugins/ModernKnockBack/ 内的模式目录。
+首次升级将数据目录根部的 config.yml、profiles.yml 复制到缺失的 modern 同名文件，保留已有调参；原文件保留，此后实际读取模式目录。classic 缺失文件自动生成，已存在的文件不覆盖。全新安装默认 modern，采用 responsive-pvp 起点。源码中的配置模板统一位于 src/main/resources/classic/ 和 src/main/resources/modern/，服务器实际使用 plugins/ModernKnockBack-SHAPSHOT/ 内的模式目录。
 
 启动读取当前模式、切换读取目标模式以及重载当前模式时，自动补齐 config.yml、profiles.yml、classic/combat.yml、classic/item.yml 中缺失的内置项。Classic 的物品例外非空时，也同时加载 Modern 配置作为依赖。已有值、个人分配和自定义 profile 保留；普通 profile 继续继承 defaults，classic 的 fishing_rod 补出独立段并保留原有显式继承值。校验整套候选配置通过后再备份、写回，原文备份在 backups/。无缺项时不写文件；坏配置仍拒绝。详见 [自动补全规则](CONFIG-COMPLETION.md)。
 

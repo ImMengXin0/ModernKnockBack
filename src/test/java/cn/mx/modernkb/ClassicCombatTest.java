@@ -930,6 +930,13 @@ public class ClassicCombatTest {
         var sword = new PrePlayerAttackEntityEvent(attacker, victim, true); classic.beforeAttack(sword);
         assertFalse(sword.isCancelled());
     }
+    @Test public void verticalRodContactUsesCapturedYawForTheNativeRequest() {
+        FishHook hook = rodHook(); when(hook.getVelocity()).thenReturn(new Vector(0, -.5, 0));
+        when(attacker.getLocation()).thenReturn(new Location(null, 0, 64, 0, -90f, 0));
+        rodDamage(hook, event -> {});
+        assertEquals(ClassicCombat.RodResult.APPLIED, classic.rodImpactResult(hook, attacker, victim, .4));
+        verify(victim).knockback(eq(.4), doubleThat(x -> Math.abs(x + 1) < 1e-8), doubleThat(z -> Math.abs(z) < 1e-8));
+    }
     @Test public void rodMakesRealZeroDamageHitWithHurtAnimationAndShortSwordProtection() {
         FishHook hook = rodHook(); rodDamage(hook, event -> {});
         classic.rodImpact(hook, attacker, victim, 0.4); classic.rodImpact(hook, attacker, victim, 0.4);

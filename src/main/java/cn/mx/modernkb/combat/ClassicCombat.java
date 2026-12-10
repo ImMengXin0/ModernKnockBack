@@ -141,10 +141,10 @@ public final class ClassicCombat implements Listener {
     public ClassicCombat(Plugin plugin, Supplier<Settings> settings, PlayerStore players, CombatTracker tracker, RodVelocity rodVelocity) {
         this.plugin = plugin; this.settings = settings; this.players = players; this.tracker = tracker;
         this.rodVelocity = rodVelocity;
-        speedKey = new NamespacedKey(plugin, "classic_attack_speed");
-        axeKey = new NamespacedKey(plugin, "classic_axe_damage");
-        savedImmunityKey = new NamespacedKey(plugin, "classic_previous_immunity");
-        appliedImmunityKey = new NamespacedKey(plugin, "classic_applied_immunity");
+        speedKey = new NamespacedKey("modernknockback", "classic_attack_speed");
+        axeKey = new NamespacedKey("modernknockback", "classic_axe_damage");
+        savedImmunityKey = new NamespacedKey("modernknockback", "classic_previous_immunity");
+        appliedImmunityKey = new NamespacedKey("modernknockback", "classic_applied_immunity");
     }
     private boolean eligible(LivingEntity entity, Settings config) {
         if (!CombatTracker.owns(entity) || players.get(entity.getUniqueId()).excluded()) return false;
@@ -433,6 +433,8 @@ public final class ClassicCombat implements Listener {
             // randomize a coincident XZ vector or a later listener changes position/yaw.
             if (source instanceof LivingEntity)
                 direction = ClassicKnockbackMath.meleeDirection(direction, facing);
+            else if (source instanceof FishHook)
+                direction = ClassicKnockbackMath.horizontal(direction, facing);
         }
         return new ClassicKnockbackMath.Attack(direction, facing, sprint, enchantment, punch, strength);
     }

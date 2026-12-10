@@ -34,7 +34,7 @@ public final class CombatTracker implements Listener {
     private final ThreadLocal<Scope> scope = new ThreadLocal<>();
 
     public CombatTracker(Plugin plugin, Supplier<Settings> settings) {
-        this.plugin = plugin; this.settings = settings; botKey = new NamespacedKey(plugin, "bot");
+        this.plugin = plugin; this.settings = settings; botKey = new NamespacedKey("modernknockback", "bot");
     }
     public static boolean owns(Entity entity) { return entity != null && Bukkit.isOwnedByCurrentRegion(entity); }
     public CombatantKind kind(Entity entity) {

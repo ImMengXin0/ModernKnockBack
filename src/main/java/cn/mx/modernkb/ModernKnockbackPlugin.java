@@ -44,7 +44,8 @@ public final class ModernKnockbackPlugin extends JavaPlugin implements ModernKno
                 throw new IllegalStateException("Unsupported Minecraft version: " + Bukkit.getMinecraftVersion());
             if (Bukkit.getPluginManager().getPlugin("KnockbackManager") != null)
                 throw new IllegalStateException("Remove the legacy KnockbackManager from this server to avoid double modification");
-            if (DataDirectory.migrate(getDataPath().resolveSibling("ModernKnockback"), getDataPath()))
+            if (DataDirectory.migrate(getDataPath().resolveSibling("ModernKnockBack"), getDataPath())
+                    || DataDirectory.migrate(getDataPath().resolveSibling("ModernKnockback"), getDataPath()))
                 getLogger().info("Preserved existing configuration in " + getDataPath());
             modes = new ModeFiles(getDataPath(), message -> getLogger().info(message));
             modes.initialize();
@@ -258,7 +259,7 @@ public final class ModernKnockbackPlugin extends JavaPlugin implements ModernKno
         } catch (RuntimeException ex) { updating.set(false); throw ex; }
     }
     private void status(CommandSender sender) {
-        Messages.plain(sender, Messages.title("ModernKnockBack v" + getPluginMeta().getVersion()));
+        Messages.plain(sender, Messages.title(getName() + " v" + getPluginMeta().getVersion()));
         Messages.plain(sender, Messages.row("服务器", "§f" + Bukkit.getName() + " " + Bukkit.getMinecraftVersion()
                 + " §8| §7regionized §8» §f" + SyncCompatibility.foliaRuntime()));
         Messages.plain(sender, Messages.row("插件状态", Messages.onOff(settings.enabled())));

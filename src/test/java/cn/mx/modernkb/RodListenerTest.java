@@ -480,6 +480,48 @@ public class RodListenerTest {
         when(hook.getState()).thenReturn(FishHook.HookState.UNHOOKED);
         return collision;
     }
+    private org.bukkit.event.player.PlayerItemHeldEvent switchToSword() {
+        var inventory = mock(org.bukkit.inventory.PlayerInventory.class);
+        when(player.getInventory()).thenReturn(inventory);
+        var rod = mock(org.bukkit.inventory.ItemStack.class);
+        when(rod.getType()).thenReturn(org.bukkit.Material.FISHING_ROD);
+        when(inventory.getItem(0)).thenReturn(rod);
+        var sword = mock(org.bukkit.inventory.ItemStack.class);
+        when(sword.getType()).thenReturn(org.bukkit.Material.IRON_SWORD);
+        when(inventory.getItem(1)).thenReturn(sword);
+        when(player.getFishHook()).thenReturn(hook);
+        return new org.bukkit.event.player.PlayerItemHeldEvent(player, 0, 1);
+    }
+    @Test public void slotSwitchResolvesOneContactBeforeFirstScheduledOrNativeHit() {
+        var collision = sweptRod();
+        var combat = mock(ClassicCombat.class);
+        listener = new RodListener(plugin, () -> settings, store, tracker, combat, collision);
+        var manager = mock(org.bukkit.plugin.PluginManager.class);
+        bukkit.when(Bukkit::getPluginManager).thenReturn(manager);
+        when(collision.trace(hook)).thenReturn(victim);
+        doAnswer(call -> { listener.impact(call.getArgument(0)); return null; }).when(manager).callEvent(any());
+        listener.accepted(cast()); listener.switchFromRod(switchToSword());
+        firstTick().accept(mock(ScheduledTask.class)); listener.impact(new ProjectileHitEvent(hook, victim));
+        verify(combat, times(1)).rodImpactResult(hook, player, victim, 0.2);
+        verify(collision, times(1)).trace(hook);
+    }
+    @Test public void lateProtectionVetoOfSwitchContactStaysFinal() {
+        var collision = sweptRod(); var manager = mock(org.bukkit.plugin.PluginManager.class);
+        bukkit.when(Bukkit::getPluginManager).thenReturn(manager);
+        when(collision.trace(hook)).thenReturn(victim);
+        doAnswer(call -> { ProjectileHitEvent hit = call.getArgument(0); listener.impact(hit); hit.setCancelled(true); return null; })
+                .when(manager).callEvent(any());
+        listener.accepted(cast()); listener.switchFromRod(switchToSword()); firstTick().accept(mock(ScheduledTask.class));
+        verifyNoInteractions(tracker); verify(collision, times(1)).trace(hook); assertTrue(ClassicRodContact.spent(hook));
+    }
+    @Test public void cancelledSlotChangeOrSecondRodDoesNotAdvanceFlight() {
+        var collision = sweptRod(); listener.accepted(cast()); var swap = switchToSword();
+        swap.setCancelled(true); listener.switchFromRod(swap); swap.setCancelled(false);
+        var inventory = player.getInventory(); var rod = inventory.getItem(0);
+        when(inventory.getItemInOffHand()).thenReturn(rod); listener.switchFromRod(swap);
+        when(inventory.getItemInOffHand()).thenReturn(null); when(inventory.getItem(1)).thenReturn(rod); listener.switchFromRod(swap);
+        verifyNoInteractions(collision);
+    }
     @Test public void classicSweepRunsOnFirstOwnedTickAndDispatchesOneProtectedContact() {
         var collision = sweptRod(); when(collision.trace(hook)).thenReturn(victim);
         var manager = mock(org.bukkit.plugin.PluginManager.class);

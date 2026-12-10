@@ -22,8 +22,8 @@ public final class PlayerPushRules implements Listener, AutoCloseable {
 
     public PlayerPushRules(Plugin plugin, Supplier<Settings> settings, PlayerStore players) {
         this.plugin = plugin; this.settings = settings; this.players = players;
-        ownedKey = new NamespacedKey(plugin, "classic_push_exemptions");
-        legacyKey = new NamespacedKey(plugin, "classic_previous_collision");
+        ownedKey = new NamespacedKey("modernknockback", "classic_push_exemptions");
+        legacyKey = new NamespacedKey("modernknockback", "classic_previous_collision");
         for (Player player : Bukkit.getOnlinePlayers()) online.add(player.getUniqueId());
     }
     public void reconcile(Player player) {
