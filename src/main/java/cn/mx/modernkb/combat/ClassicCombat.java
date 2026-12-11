@@ -380,8 +380,12 @@ public final class ClassicCombat implements Listener {
             if (blockedByRod(victim, config)) { event.setCancelled(true); preventedHits.increment(); }
             return;
         }
+        // Regularity is a five-tick enchantment follow-up, not another manual attack.
+        // A scoped hit may pass only the normal hit window, never sweep or rod protection.
+        boolean repeat = event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK
+                && tracker.isRegularityFollowUp(event.getDamager(), victim);
         if (config.classic().disableSweep() && event.getCause() == EntityDamageEvent.DamageCause.ENTITY_SWEEP_ATTACK
-                || blocked(victim, config) || meleeDamage(event) && blockedByRod(victim, config)) {
+                || (!repeat && blocked(victim, config)) || meleeDamage(event) && blockedByRod(victim, config)) {
             event.setCancelled(true); preventedHits.increment();
         }
     }

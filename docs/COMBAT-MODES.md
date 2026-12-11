@@ -133,6 +133,10 @@ CombatMode hitMode = modifyEvent.getMode();
 
 profile/exclude 共用 players.yml，参数取当前模式目录。狂暴连击、死神仅兼容已有名称，没有技能专属调参。KnockbackModifyEvent 始终提供 Paper 增量，即使 getMode() 为 CLASSIC 也不能直接当作最终速度 setVelocity。classic 计算的 isNativeCalculation()=false、fallbackReason=classic-vector；用 getMode() 区分路径。旧版本事件和配置构造器保留兼容入口。
 
+### ThePit 狂暴连击
+
+在 Classic 模式中，ThePit 的第 5 tick 补击通过 `api.withHitType(attacker, victim, HitType.REGULARITY, damage)` 同步提交。只有该调用内、双方 UUID 匹配且来源是直接近战的伤害能提前通过普通命中间隔；被其他插件取消的伤害仍不能触发击退。由 Classic 按 `regularity` 类型计算并应用一次击退，不需要降低 `hit-interval-ticks`。两端需同时换入包含此修复的 JAR 并完整重启。
+
 ## 实服验收
 
 固定装备和场地，分别测试地面、空中、疾跑、击退附魔、弓箭、Bot、竿接刀、连续点击及多人围攻。classic 的重复 KB 组件计数增长正常，early hits 对应仍在免疫窗口内的点击。重启后检查 mode.yml、玩家排除和分配。

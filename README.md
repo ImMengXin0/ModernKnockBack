@@ -1,4 +1,4 @@
-# ModernKnockBack-SHAPSHOT 3.7.0
+# ModernKnockBack-SHAPSHOT 3.8.0
 
 Minecraft 1.21.11（Java 21）及 26.1–26.4（Java 25）。[版本适配及对战验证](docs/MINECRAFT-26.md)。本页只说明 Classic、Modern 配置参数和管理命令。
 

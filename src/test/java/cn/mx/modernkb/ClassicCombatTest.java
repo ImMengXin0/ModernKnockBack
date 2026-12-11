@@ -679,6 +679,24 @@ public class ClassicCombatTest {
         var event = new PrePlayerAttackEntityEvent(attacker, victim, true); classic.beforeAttack(event);
         assertFalse(event.isCancelled());
     }
+    @Test public void scopedRegularityAtTickFiveProducesOneClassicImpulseWithoutOpeningTheManualHitWindow() {
+        tracker = new CombatTracker(plugin, () -> settings);
+        classic = new ClassicCombat(plugin, () -> settings, store, tracker);
+        listener = new KnockbackListener(() -> settings, store, tracker, () -> false, classic);
+        classic.acceptedDamage(damage());
+        when(victim.getTicksLived()).thenReturn(105);
+        var manual = damage(); classic.guardDamage(manual); verify(manual).setCancelled(true);
+        tracker.withType(attacker, victim, HitType.REGULARITY, () -> {
+            var follow = damage(); classic.guardDamage(follow); verify(follow, never()).setCancelled(true);
+            classic.acceptedDamage(follow);
+            assertEquals(HitType.REGULARITY, tracker.context(victim, attacker, "ENTITY_ATTACK", false).type());
+            var kb = knockback(); listener.knockback(kb); classic.finishedKnockback(kb);
+            assertFalse(kb.isCancelled()); assertTrue(kb.getKnockback().lengthSquared() > 0); assertEquals(1, classic.applied());
+            var other = damage(); Player otherPlayer = player(2); when(other.getDamager()).thenReturn(otherPlayer);
+            classic.guardDamage(other); verify(other).setCancelled(true);
+        });
+        var after = damage(); classic.guardDamage(after); verify(after).setCancelled(true);
+    }
     @Test public void largerDamageCannotBypassClassicHitInterval() {
         classic.acceptedDamage(damage());
         when(victim.getTicksLived()).thenReturn(101);

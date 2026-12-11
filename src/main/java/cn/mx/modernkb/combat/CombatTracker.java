@@ -49,6 +49,11 @@ public final class CombatTracker implements Listener {
         if (bot == null) entity.getPersistentDataContainer().remove(botKey);
         else entity.getPersistentDataContainer().set(botKey, PersistentDataType.BYTE, (byte)(bot ? 1 : 0));
     }
+    boolean isRegularityFollowUp(Entity attacker, LivingEntity victim) {
+        Scope active = scope.get();
+        return active != null && active.type == HitType.REGULARITY && attacker instanceof LivingEntity
+                && active.attacker.equals(attacker.getUniqueId()) && active.victim.equals(victim.getUniqueId());
+    }
     public void withType(LivingEntity attacker, LivingEntity victim, HitType type, Runnable action) {
         withSource(attacker, victim, attacker, type, action);
     }
