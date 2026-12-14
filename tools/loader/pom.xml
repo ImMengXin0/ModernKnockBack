@@ -3,12 +3,19 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>cn.mx</groupId>
   <artifactId>ModernKnockBack-Loader</artifactId>
-  <version>1.0.0</version>
+  <version>1.1.0</version>
   <properties>
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
   </properties>
+  <repositories>
+    <repository><id>papermc</id><url>https://repo.papermc.io/repository/maven-public/</url></repository>
+  </repositories>
   <dependencies>
+    <dependency>
+      <groupId>io.papermc.paper</groupId><artifactId>paper-api</artifactId>
+      <version>1.21.11-R0.1-SNAPSHOT</version><scope>provided</scope>
+    </dependency>
     <dependency>
       <groupId>org.yaml</groupId><artifactId>snakeyaml</artifactId><version>2.2</version>
     </dependency>
@@ -33,7 +40,10 @@
             <transformers>
               <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
                 <mainClass>cn.mx.modernkb.loader.Main</mainClass>
-                <manifestEntries><Multi-Release>true</Multi-Release></manifestEntries>
+                <manifestEntries>
+                  <Multi-Release>true</Multi-Release>
+                  <paperweight-mappings-namespace>mojang</paperweight-mappings-namespace>
+                </manifestEntries>
               </transformer>
             </transformers>
           </configuration>

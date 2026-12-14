@@ -112,6 +112,81 @@ class LoaderTest {
         publish("3.8.0-test.1",kb("3.8.0-test.1"));
         Loader.run(root,cache,local,true);assertTrue(PluginJar.find(plugins).isEmpty());
     }
+    ManagedCore managed() throws IOException {
+        return new ManagedCore(root.resolve("runtime"),local,StartupEvents.QUIET);
+    }
+    @Test void firstBootOnlyBecomesOfflineCapableAfterConfirmation() throws Exception {
+        ManagedCore store=managed();
+        assertThrows(IOException.class,store::select);
+        publish("3.8.0-test.1",kb("3.8.0-test.1"));
+        var first=store.select();
+        assertEquals(Loader.Status.INSTALLED,first.result().status());
+        assertFalse(Files.exists(root.resolve("runtime/active.properties")));
+        Files.move(feed.resolve("approved.properties"),root.resolve("paused"));
+        assertThrows(IOException.class,store::select);
+        store.confirm(first.build());
+        var offline=store.select();
+        assertTrue(offline.result().fallback());
+        assertEquals(first.build(),offline.build());
+    }
+    @Test void unconfirmedUpdateIsNotRetriedOverTheLastWorkingBuild() throws Exception {
+        var store=managed();
+        publish("3.7.0-test.1",kb("3.7.0-test.1"));
+        var old=store.select().build();
+        store.confirm(old);
+        publish("3.8.0-test.1",kb("3.8.0-test.1"));
+        var attempt=store.select();
+        assertEquals(Loader.Status.UPDATED,attempt.result().status());
+        assertNotEquals(old.file(),attempt.build().file());
+        // Simulate a failed enable: no ServerLoadEvent confirmation.
+        var fallback=managed().select();
+        assertTrue(fallback.result().fallback());
+        assertEquals(old,fallback.build());
+        store.confirm(old);
+        assertEquals(old,managed().select().build());
+        publish("3.8.1-test.1",kb("3.8.1-test.1"));
+        var working=store.select().build();
+        store.confirm(working);
+        assertEquals(Loader.Status.CURRENT,managed().select().result().status());
+        assertTrue(Files.isRegularFile(old.file()));
+        assertTrue(Files.readString(root.resolve("runtime/previous.properties")).contains("3.7.0-test.1"));
+        publish("3.7.0-test.1",kb("3.7.0-test.1"));
+        var newer=managed().select();
+        assertEquals(Loader.Status.LOCAL_NEWER,newer.result().status());
+        assertEquals(working,newer.build());
+    }
+    @Test void corruptCacheNeverRunsOfflineAndCanBeRepaired() throws Exception {
+        var store=managed();
+        byte[] bytes=kb("3.8.0-test.1");
+        publish("3.8.0-test.1",bytes);
+        var first=store.select().build();
+        store.confirm(first);
+        Files.writeString(first.file(),"broken");
+        Files.move(feed.resolve("approved.properties"),root.resolve("paused"));
+        assertThrows(IOException.class,store::select);
+        Files.move(root.resolve("paused"),feed.resolve("approved.properties"));
+        assertArrayEquals(bytes,Files.readAllBytes(store.select().build().file()));
+    }
+    @Test void wrongReleaseCannotDisplaceKnownGoodCore() throws Exception {
+        var store=managed();
+        publish("3.7.0-test.1",kb("3.7.0-test.1"));
+        var original=store.select().build();
+        store.confirm(original);
+        publish("3.8.0-test.1",kb("3.8.0-test.1"));
+        Files.writeString(feed.resolve("ModernKnockBack-3.8.0-test.1.jar"),"broken");
+        var selection=store.select();
+        assertTrue(selection.result().fallback());
+        assertEquals(original,selection.build());
+        publish("3.8.0-test.1",jar("Other",PluginJar.MAIN,"3.8.0-test.1",true));
+        assertTrue(store.select().result().fallback());
+    }
+    @Test void pluginScannerDoesNotTreatAutoLoaderAsTheCore() throws Exception {
+        Files.write(plugins.resolve("ModernKnockBack-Loader.jar"),jar("ModernKnockBackLoader",
+                "cn.mx.modernkb.loader.AutoLoaderPlugin","1.1.0",false));
+        assertTrue(PluginJar.find(plugins).isEmpty());
+        Files.write(plugins.resolve("anything.jar"),kb("3.8.0-test.1"));
+        assertEquals(1,PluginJar.find(plugins).size());
+    }
     @Test void sharedCacheCanServeSecondInstallation() throws Exception {
         publish("3.8.0-test.1",kb("3.8.0-test.1")); run();
         Path second=Files.createDirectory(root.resolve("second"));

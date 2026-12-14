@@ -1,10 +1,27 @@
 # ModernKnockBack Loader
 
-可选的 Java 21 启动前更新器，独立构建。它不在 Bukkit 中运行，不接触已运行的服务端，也不执行下载包里的代码。只在服务端已关闭、准备启动时调用，不要把 Loader 放进 plugins。
+## 插件模式（推荐）
 
-## 构建和使用
+[下载 ModernKnockBack-Loader.jar](https://raw.githubusercontent.com/ImMengXin0/ModernKnockBack/refs/heads/feature/plugins-autoloader/tools/loader/dist/ModernKnockBack-Loader.jar) · [校验文件](dist/SHA256SUMS.txt)
 
-在 tools/loader 下运行 `mvn package`，将 `target/ModernKnockBack-Loader.jar` 放在服务端根目录或公共工具目录。先创建服务端的 plugins 目录。请先在测试服验证，勿对运行中的服务端执行安装。
+1. 停服，将这一个 JAR 放在 `plugins/`。首次使用不需要下载本体、创建配置或改启动命令。
+2. 正常启动。Loader 从本项目的 GitHub Releases 获取最新稳定版，校验后在世界加载前注册本体，由 Paper 在世界加载后启用。启动后执行 `/kb status` 查看真实版本。
+3. 每次完整启动都会检查更新，同版不重复下载。更新的是 ModernKnockBack 本体，Loader 自身需手动换包。首次安装需要能访问 GitHub 及其发布文件服务器。
+
+适用于 Java 21+，已在 Paper、ASPaper 1.21.11 测试。不要热加载。若从其他方式迁移，先备份并移出 `plugins/`、`plugins/update/` 内独立的本体 JAR，保留原配置，并取消旧的启动前命令。发现已有本体时，Loader 会停止接管，不覆盖它。
+
+**兼容性：** Paper 在 Loader 启用前就已处理其他插件的硬依赖。依赖 `ModernKnockBack` 或 `ModernKnockBack-SHAPSHOT` 的插件可能无法加载。如需提前参与依赖排序，使用下方命令行模式或直接安装本体，二者都不要同时安装插件版 Loader。
+
+### 更新和回退
+
+- 本体缓存放在 `plugins/ModernKnockBackLoader/runtime/`，不放在 `plugins/` 顶层。原有游戏配置仍由 ModernKnockBack 管理。
+- `active.properties` 只在本体成功启用后写入。更新源不可用时，只使用摘要、版本、入口和通道均匹配的已确认本体。首次下载失败时不会启用击退插件。
+- 新版未成功启用时不会在运行中切换插件。有上一份可用版本时，下次启动会跳过失败的同一份更新并使用旧版；更新的发布包仍会尝试。排查后可在停服状态下备份并移出 `pending.properties`，再启动重试。
+- 手动回退时，先停服并备份，将 Loader 移出 `plugins/`，核对 `previous.properties` 中的版本与摘要，将对应的 `core-<摘要>.jar` 复制到 `plugins/ModernKnockBack.jar`，改用手动安装。不要混用两套安装方式。
+
+## 启动前命令行模式
+
+保留给需要提前安装本体的环境。此模式将 Loader 放在 `plugins/` **之外**，在服务端未运行时调用，先创建 `plugins/` 目录。也可以在 `tools/loader` 运行 `mvn package` 自行构建，产物为 `target/ModernKnockBack-Loader.jar`。
 
 ```bat
 chcp 65001 >nul
@@ -40,4 +57,4 @@ feed=./approved
 
 `display.name` 可选，仅作为本地通道的显示名称，默认使用 `flavor`。存在匹配的插件时，读取规则文件相对目录 approved 下的 approved.properties，内容两行：`version=3.8.0-example.1` 和 `sha256=<64位十六进制摘要>`。同目录放 ModernKnockBack-3.8.0-example.1.jar。先放已经独立测试的 JAR，再原子发布清单。该目录是信任边界，插件不能自己指定下载地址。版本后缀、插件名、主类和 requires 对应的类条目必须匹配；类存在并不保证 API 语义兼容。
 
-没有匹配的依赖时选择官方通道。依赖版本异常或有重复时停止；本地已有跨通道的 KB 也会拒绝覆盖。已有官方 KB 不会被静默换成定制版，首次切换应由管理员明确完成。本工具不合并源码、不构建定制包，不提供运行时战斗逻辑。
+插件模式可将规则保存为 `plugins/ModernKnockBackLoader/hook.properties`，显式指定规则后，依赖缺失会中止加载。命令行模式使用 `--hook`，没有匹配的依赖时选择官方通道。依赖版本异常或有重复时停止；本地已有跨通道的 KB 也会拒绝覆盖。已有官方 KB 不会被静默换成定制版，首次切换应由管理员明确完成。本工具不合并源码、不构建定制包，不提供运行时战斗逻辑。

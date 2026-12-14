@@ -6,15 +6,11 @@ Minecraft 1.21.11（Java 21）及 26.1–26.4（Java 25）。[版本适配及对
 
 ### 推荐：AutoLoader 自动更新
 
-将 [AutoLoader](tools/loader/README.md) 放在服务端根目录，在启动 Paper 前运行。它会检查最新稳定版，只在需要时下载，替换前备份旧版。已有可识别的同通道版本时，更新源暂时不可用会保留本地版本继续启动。
+[下载 AutoLoader 1.1.0](https://raw.githubusercontent.com/ImMengXin0/ModernKnockBack/refs/heads/feature/plugins-autoloader/tools/loader/dist/ModernKnockBack-Loader.jar) · [使用说明](tools/loader/README.md) · [校验文件](tools/loader/dist/SHA256SUMS.txt)
 
-```bat
-java -jar ModernKnockBack-Loader.jar --server . --lang zh
-if errorlevel 1 exit /b 1
-rem 下方保留原有的服务端启动命令
-```
+把 `ModernKnockBack-Loader.jar` 放进 `plugins/`，正常开服。首次启动自动下载并启用 ModernKnockBack，之后每次开服检查稳定版，无需另下本体或修改启动脚本。
 
-AutoLoader 是独立的启动前工具，请勿放入 `plugins`。首次使用见[构建、安装与回滚](tools/loader/README.md)。
+从手动安装切换时，停服后先移出独立的本体 JAR，保留配置目录。如果其他插件硬依赖 ModernKnockBack，请使用下方的手动安装或[启动前命令行模式](tools/loader/README.md#启动前命令行模式)。
 
 ### 手动安装
 

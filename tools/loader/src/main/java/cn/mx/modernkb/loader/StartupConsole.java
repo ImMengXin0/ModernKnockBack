@@ -4,9 +4,11 @@ import java.io.PrintStream;
 import java.net.*;
 import java.nio.file.*;
 import java.util.Locale;
+import java.util.function.Consumer;
 
 final class StartupConsole implements StartupEvents {
     private final PrintStream out;
+    private final Consumer<String> sink;
     private final boolean zh, color, interactive, check;
     private final long start;
     private String platform, before, after;
@@ -16,6 +18,7 @@ final class StartupConsole implements StartupEvents {
 
     StartupConsole(PrintStream out, boolean zh, boolean color, boolean interactive, boolean check, long start) {
         this.out = out;
+        this.sink = out::println;
         this.zh = zh;
         this.color = color;
         this.interactive = interactive;
@@ -23,31 +26,48 @@ final class StartupConsole implements StartupEvents {
         this.start = start;
     }
 
+    StartupConsole(Consumer<String> sink, boolean zh, boolean color, long start) {
+        this.sink = sink;
+        this.out = null; // The server logger only receives complete lines.
+        this.zh = zh;
+        this.color = color;
+        this.interactive = this.check = false;
+        this.start = start;
+    }
+
     private String tr(String en, String cn) { return zh ? cn : en; }
 
     private String ink(int code, String text) {
         String safe = text.replaceAll("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]", " ");
+        if (color && out==null) {
+            char chat = switch (code) {
+                case 34 -> '9'; case 90 -> '8'; case 91 -> 'c'; case 92 -> 'a';
+                case 93 -> 'e'; case 95 -> 'd'; case 96 -> 'b'; case 97 -> 'f';
+                default -> '7';
+            };
+            return "§"+chat+safe.replace('§',' ')+"§r";
+        }
         return color ? "\033[" + code + "m" + safe + "\033[0m" : safe;
     }
 
     private String rail() { return ink(34, "  │"); }
     private void line(int code, String text) {
         endProgress();
-        out.println(rail() + "  " + ink(code, text));
+        sink.accept(rail() + "  " + ink(code, text));
     }
     private void field(String key, String value) {
-        out.println(rail() + "  " + ink(37, String.format(Locale.ROOT,"%-10s",key)) + ink(97, value));
+        sink.accept(rail() + "  " + ink(37, String.format(Locale.ROOT,"%-10s",key)) + ink(97, value));
     }
 
     void header() {
-        out.println(ink(34,"  ┌─ ") + ink(96,"ModernKnockBack") + ink(97," Loader  ") + ink(90,"v1.0.0"));
+        sink.accept(ink(34,"  ┌─ ") + ink(96,"ModernKnockBack") + ink(97," Loader  ") + ink(90,"v1.1.0"));
         line(90,"Created by ImMengXin");
     }
 
     void context(Channel channel, String platform) {
         this.channel = channel;
         this.platform = platform;
-        out.println(rail());
+        sink.accept(rail());
         field("Channel",channel.label());
     }
 
@@ -62,7 +82,7 @@ final class StartupConsole implements StartupEvents {
             field("Version", versions);
         }
         field("Platform", platform);
-        out.println(rail());
+        if (check || after != null || channel instanceof LocalChannel) sink.accept(rail());
         if (check) line(96, tr("Check only · no installation", "只检查版本，不安装"));
         if (channel instanceof LocalChannel local) {
             line(95, "◆ " + tr("Detected ", "已识别 ") + local.dependency());
@@ -96,6 +116,10 @@ final class StartupConsole implements StartupEvents {
             int filled = percent / 5;
             bar = ink(96, "█".repeat(filled)) + ink(90, "░".repeat(20-filled))
                     + ink(97, String.format(Locale.ROOT,"  %3d%%  ",percent));
+        }
+        if (out==null) {
+            sink.accept(rail() + "    " + bar + ink(37,size));
+            return;
         }
         if (partial) out.print('\r');
         out.print(rail() + "    " + bar + ink(37,size));
@@ -141,8 +165,8 @@ final class StartupConsole implements StartupEvents {
         endProgress();
         long ms = (System.nanoTime()-start)/1_000_000;
         String duration = ms<1000 ? ms+"ms" : String.format(Locale.ROOT,"%.2fs",ms/1000.0);
-        out.println(rail());
-        out.println(ink(34,"  └─ ") + ink(code,text) + ink(90," (" + duration + ")"));
+        sink.accept(rail());
+        sink.accept(ink(34,"  └─ ") + ink(code,text) + ink(90," (" + duration + ")"));
     }
 
     void finish(Loader.Result result) {

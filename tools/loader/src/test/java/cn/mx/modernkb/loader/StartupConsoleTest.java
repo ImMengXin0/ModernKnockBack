@@ -53,6 +53,23 @@ class StartupConsoleTest {
         }
     }
 
+    @Test void serverLoggerUsesChatColorsAndOnlyCompleteLines() {
+        var lines=new java.util.ArrayList<String>();
+        var ui=new StartupConsole(lines::add,true,true,System.nanoTime());
+        ui.header();
+        ui.context(new GitHubReleases(),"Paper 1.21.11");
+        ui.installed(null);
+        ui.offered("3.8.0");
+        ui.reading(false);
+        ui.transferred(30,100,false);
+        ui.transferred(100,100,true);
+        ui.verified();
+        ui.finish(new Loader.Result(Loader.Status.INSTALLED));
+        assertTrue(lines.getFirst().contains("§bModernKnockBack"));
+        assertEquals(1,lines.stream().filter(s->s.contains("%")).count());
+        assertTrue(lines.stream().noneMatch(s->s.contains("SHA-256") || s.contains("\033") || s.contains("\r")));
+    }
+
     @Test void terminalShowsRealProgressAndOnlyFinishesAfterEof() {
         var ui = start(true);
         ui.transferred(256,1024,false);

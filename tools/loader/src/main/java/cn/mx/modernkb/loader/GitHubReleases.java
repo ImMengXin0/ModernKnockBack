@@ -25,7 +25,7 @@ final class GitHubReleases implements Channel {
         c.setConnectTimeout(3500);
         c.setReadTimeout(4500);
         c.setInstanceFollowRedirects(false);
-        c.setRequestProperty("User-Agent", "ModernKnockBack-Loader/1.0");
+        c.setRequestProperty("User-Agent", "ModernKnockBack-Loader/1.1");
         String version;
         try {
             int code=c.getResponseCode();
@@ -71,7 +71,7 @@ final class GitHubReleases implements Channel {
             c.setConnectTimeout(3500);
             c.setReadTimeout(4500);
             c.setInstanceFollowRedirects(false);
-            c.setRequestProperty("User-Agent", "ModernKnockBack-Loader/1.0");
+            c.setRequestProperty("User-Agent", "ModernKnockBack-Loader/1.1");
             try {
                 int status = c.getResponseCode();
                 if (status >= 300 && status < 400 && c.getHeaderField("Location") != null) {
