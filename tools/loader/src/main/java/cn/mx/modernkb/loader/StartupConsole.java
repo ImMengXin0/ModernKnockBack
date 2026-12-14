@@ -109,7 +109,6 @@ final class StartupConsole implements StartupEvents {
     }
 
     @Override public void verified() {
-        line(92,tr("✔ SHA-256 verified", "✔ SHA-256 完整性校验通过"));
         if (channel instanceof LocalChannel) line(92,tr("✔ Required classes found", "✔ 已确认定制接口类存在"));
     }
 

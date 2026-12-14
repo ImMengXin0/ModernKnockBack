@@ -33,8 +33,24 @@ class StartupConsoleTest {
         assertTrue(text().contains("████████████████████  100%  323 KiB"));
         assertEquals(1, text().lines().filter(s->s.contains("%")).count());
         assertFalse(text().contains("\r"));
-        assertTrue(text().indexOf("SHA-256") < text().indexOf("旧版本已备份"));
+        assertFalse(text().contains("SHA-256"));
+        assertTrue(text().contains("旧版本已备份"));
         assertTrue(text().contains("更新成功"));
+    }
+
+    @Test void silentVerificationDoesNotHideFailuresInEitherLanguage() {
+        for (boolean zh : new boolean[]{false, true}) {
+            bytes.reset();
+            var ui = new StartupConsole(out, zh, false, false, false, System.nanoTime());
+            ui.header();
+            ui.context(new GitHubReleases(), "Java 21");
+            ui.installed("3.7.0");
+            ui.offered("3.8.0");
+            ui.verified();
+            assertFalse(text().contains("SHA-256"));
+            ui.failed(new LoaderProblem("SHA-256 mismatch","下载包 SHA-256 不匹配"));
+            assertTrue(text().contains(zh ? "下载包 SHA-256 不匹配" : "SHA-256 mismatch"));
+        }
     }
 
     @Test void terminalShowsRealProgressAndOnlyFinishesAfterEof() {
