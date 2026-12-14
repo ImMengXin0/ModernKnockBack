@@ -2,6 +2,24 @@
 
 Minecraft 1.21.11（Java 21）及 26.1–26.4（Java 25）。[版本适配及对战验证](docs/MINECRAFT-26.md)。本页只说明 Classic、Modern 配置参数和管理命令。
 
+## 安装
+
+### 推荐：AutoLoader 自动更新
+
+将 [AutoLoader](tools/loader/README.md) 放在服务端根目录，在启动 Paper 前运行。它会检查最新稳定版，只在需要时下载，替换前备份旧版。已有可识别的同通道版本时，更新源暂时不可用会保留本地版本继续启动。
+
+```bat
+java -jar ModernKnockBack-Loader.jar --server . --lang zh
+if errorlevel 1 exit /b 1
+rem 下方保留原有的服务端启动命令
+```
+
+AutoLoader 是独立的启动前工具，请勿放入 `plugins`。首次使用见[构建、安装与回滚](tools/loader/README.md)。
+
+### 手动安装
+
+也可以从 [Releases](https://github.com/ImMengXin0/ModernKnockBack/releases) 下载对应版本的插件 JAR，停服后放到 `plugins`，确保只有一份 ModernKnockBack。
+
 ## 命令
 
 `/modernkb`、`/mkb`、`/kb` 是同一组命令别名；`/kbtest` 用于切换模式、重载或检测 KB。所有命令要求 `modernkb.admin` 权限，默认授予 OP。
