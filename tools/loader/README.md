@@ -19,6 +19,10 @@
 - 新版未成功启用时不会在运行中切换插件。有上一份可用版本时，下次启动会跳过失败的同一份更新并使用旧版；更新的发布包仍会尝试。排查后可在停服状态下备份并移出 `pending.properties`，再启动重试。
 - 手动回退时，先停服并备份，将 Loader 移出 `plugins/`，核对 `previous.properties` 中的版本与摘要，将对应的 `core-<摘要>.jar` 复制到 `plugins/ModernKnockBack.jar`，改用手动安装。不要混用两套安装方式。
 
+## 构建官方发布包
+
+在主项目根目录执行 `mvn -Ploader clean verify`，使用 `target/loader/` 下的本体 JAR 生成发布校验文件。Loader 1.1.0 会将 `plugin.yml` 的纯数字版本与 GitHub 标签 `vX.Y.Z` 核对，文件名仍为 `ModernKnockBack-X.Y.Z-SHAPSHOT.jar`。普通 `mvn clean verify` 生成手动安装包，插件版本包含 `-SHAPSHOT` 后缀。
+
 ## 启动前命令行模式
 
 保留给需要提前安装本体的环境。此模式将 Loader 放在 `plugins/` **之外**，在服务端未运行时调用，先创建 `plugins/` 目录。也可以在 `tools/loader` 运行 `mvn package` 自行构建，产物为 `target/ModernKnockBack-Loader.jar`。

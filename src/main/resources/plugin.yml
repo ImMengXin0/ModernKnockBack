@@ -1,6 +1,6 @@
 name: ModernKnockBack-SHAPSHOT
 provides: [ModernKnockBack]
-version: '3.8.0'
+version: '${plugin.version}'
 main: cn.mx.modernkb.ModernKnockbackPlugin
 api-version: '1.21.11'
 folia-supported: true

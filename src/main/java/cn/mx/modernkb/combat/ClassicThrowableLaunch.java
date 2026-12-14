@@ -30,14 +30,9 @@ public final class ClassicThrowableLaunch implements Listener {
         Projectile p = event.getProjectile(); Player shooter = event.getPlayer();
         if (!(p instanceof Egg || p instanceof Snowball) || !settings.get().classicEnabled()
                 || !CombatTracker.owns(shooter) || players.get(shooter.getUniqueId()).excluded() || !p.hasGravity()) return;
-        Location eye = shooter.getEyeLocation();
-        if (shooter.getPose() == Pose.SNEAKING) {
-            // Modern crouching eyes are at 1.27 instead of 1.54. Preserve modern player scale.
-            eye.setY(shooter.getY() + (1.62F - .08F) * (shooter.getEyeHeight() / 1.27F));
-        }
-        var shot = ClassicThrowableFlight.launch(eye, ThreadLocalRandom.current());
+        var shot = ClassicProjectileLaunch.throwable(ClassicProjectileLaunch.eye(shooter), ThreadLocalRandom.current());
+        if (!shot.canPlace()) return;
         Location origin = shot.origin(); World world = origin.getWorld();
-        if (!Bukkit.isOwnedByCurrentRegion(origin) || !world.isChunkLoaded(origin.getBlockX() >> 4, origin.getBlockZ() >> 4)) return;
         double drag = drag(p);
         var fluid = world.getFluidData(origin);
         boolean submerged = Tag.FLUIDS_WATER.isTagged(fluid.getFluidType()) && origin.getY() - origin.getBlockY() < fluid.computeHeight(origin);

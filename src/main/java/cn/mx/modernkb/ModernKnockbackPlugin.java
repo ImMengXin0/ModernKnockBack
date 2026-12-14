@@ -63,8 +63,11 @@ public final class ModernKnockbackPlugin extends JavaPlugin implements ModernKno
             collisions = new ClientCollisions(this, () -> settings, players, profiler);
             knockback = new KnockbackListener(() -> settings, players, tracker, sync::active, classic, profiler);
             rods = new RodListener(this, () -> settings, players, tracker, classic, RodCollision.forServer());
-            var throwableLaunch = new ClassicThrowableLaunch(this, () -> settings, players, new ThrowableMotion());
-            for (var listener : List.of(tracker, sync, pushing, collisions, classic, knockback, rods, throwableLaunch, new ClassicThrowables(this, () -> settings, players, tracker, classic), gui, profiler)) Bukkit.getPluginManager().registerEvents(listener, this);
+            var motion = new ThrowableMotion();
+            var throwableLaunch = new ClassicThrowableLaunch(this, () -> settings, players, motion);
+            var bowLaunch = new ClassicBowLaunch(() -> settings, players, motion);
+            for (var listener : List.of(tracker, sync, pushing, collisions, classic, knockback, rods, throwableLaunch, bowLaunch,
+                    new ClassicThrowables(this, () -> settings, players, tracker, classic), gui, profiler)) Bukkit.getPluginManager().registerEvents(listener, this);
             Bukkit.getServicesManager().register(ModernKnockbackAPI.class, this, this, ServicePriority.Normal);
             Objects.requireNonNull(getCommand("modernkb")).setExecutor(this);
             getCommand("modernkb").setTabCompleter(this);
