@@ -1,0 +1,8 @@
+name: ModernKnockBackLoader
+main: cn.mx.modernkb.loader.AutoLoaderPlugin
+version: '1.1.0'
+api-version: '1.21.11'
+load: STARTUP
+folia-supported: true
+description: Downloads and registers ModernKnockBack before worlds load.
+authors: [ImMengXin, DevXingMC]

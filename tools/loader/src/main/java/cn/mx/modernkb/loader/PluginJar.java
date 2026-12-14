@@ -9,7 +9,7 @@ import java.security.*;
 import java.util.*;
 import java.util.zip.*;
 
-record PluginJar(String name, String version, Set<String> entries) {
+record PluginJar(String name, String version, Set<String> entries, boolean postWorld) {
     static final int LIMIT = 16 * 1024 * 1024;
     static final String MAIN = "cn.mx.modernkb.ModernKnockbackPlugin";
     static final String MAIN_CLASS = MAIN.replace('.', '/') + ".class";
@@ -61,7 +61,8 @@ record PluginJar(String name, String version, Set<String> entries) {
                 }
                 if (entry.getCrc() != crc.getValue()) throw new LoaderProblem("JAR integrity check failed", "JAR 校验失败");
             }
-            return new PluginJar(String.valueOf(y.get("name")), String.valueOf(y.get("version")), entries);
+            boolean postWorld = !y.containsKey("load") || "POSTWORLD".equalsIgnoreCase(String.valueOf(y.get("load")));
+            return new PluginJar(String.valueOf(y.get("name")), String.valueOf(y.get("version")), entries,postWorld);
         } catch (RuntimeException e) { throw new LoaderProblem("Invalid plugin descriptor", "插件描述无效"); }
     }
 
@@ -72,10 +73,11 @@ record PluginJar(String name, String version, Set<String> entries) {
             for (var p : jars.toList()) {
                 String name=p.getFileName().toString().toLowerCase(Locale.ROOT);
                 if (!name.endsWith(".jar")) continue;
-                if (name.startsWith("modernknockback")) { list.add(p); continue; }
+                boolean looksLikeCore = name.startsWith("modernknockback");
                 try (var z=new ZipFile(p.toFile())) {
-                    if (z.getEntry(MAIN_CLASS)!=null) list.add(p);
-                } catch (ZipException ignored) { /* Not a loadable plugin. */ }
+                    if (z.getEntry(MAIN_CLASS)!=null || looksLikeCore &&
+                            z.getEntry("cn/mx/modernkb/loader/AutoLoaderPlugin.class")==null) list.add(p);
+                } catch (ZipException ignored) { if (looksLikeCore) list.add(p); }
             }
         }
         return list;

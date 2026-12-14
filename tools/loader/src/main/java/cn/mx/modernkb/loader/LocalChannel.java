@@ -25,10 +25,13 @@ record LocalChannel(Path feed, String flavor, String plugin, Set<String> classes
     }
 
     static Channel choose(Path root, Path rule) throws IOException {
+        return forPlugins(root.resolve("plugins"),rule);
+    }
+
+    static Channel forPlugins(Path plugins, Path rule) throws IOException {
         if (rule == null) return new GitHubReleases();
         var p = read(rule);
         String name = key(p, "watch.name"), main = key(p, "watch.main"), version = key(p, "watch.version");
-        Path plugins = root.resolve("plugins");
         int matches = matches(plugins, name, main, version);
         if (matches > 1 || matches(plugins.resolve("update"), name, main, version) > 0)
             throw new LoaderProblem("Resolve duplicate or pending dependency JARs first", "检测到重复或待更新的依赖插件，先核对版本");
