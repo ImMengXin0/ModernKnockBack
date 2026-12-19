@@ -1,6 +1,8 @@
-# ModernKnockBack-SHAPSHOT 3.9.0-SHAPSHOT
+# ModernKnockBack-SHAPSHOT 4.0.0
 
-Minecraft 1.21.11（Java 21）及 26.1–26.4（Java 25）。[版本适配及对战验证](docs/MINECRAFT-26.md)。本页只说明 Classic、Modern 配置参数和管理命令。
+Minecraft 1.21.11（Java 21）及 26.1–26.4（Java 25）。[版本适配及对战验证](docs/MINECRAFT-26.md) · [4.0.0 更新说明](docs/RELEASE-4.0.0.md) · [下载正式版](https://github.com/ImMengXin0/ModernKnockBack/releases/tag/v4.0.0)
+
+**从 3.9.0 升级：** Classic 默认启用旧版药水时长、力量与虚弱伤害、金苹果效果。若要沿用 3.9.0 的原版效果，请在 `classic/combat.yml` 中将 `legacy-potion-effects`、`legacy-potion-damage` 和 `legacy-golden-apples` 设为 `false`。旧版自然回血及下方的伤害、格挡和物品交互开关默认关闭。Modern 模式不受这些规则影响。
 
 ## 安装
 
@@ -47,7 +49,7 @@ Minecraft 1.21.11（Java 21）及 26.1–26.4（Java 25）。[版本适配及对
 |---|---|
 | `classic/config.yml`、`modern/config.yml` | 当前模式的总开关、击打分类路由、Bot 识别和 KnockbackSync 策略。 |
 | `classic/profiles.yml`、`modern/profiles.yml` | 击退参数。`defaults` 提供继承值；`profiles.<名称>` 只需写出要覆盖的字段。 |
-| `classic/combat.yml` | Classic 攻击间隔、疾跑、jump reset、CPS 密度和战斗反馈。 |
+| `classic/combat.yml` | Classic 攻击间隔、疾跑、jump reset、CPS 密度、战斗反馈、药水、金苹果及可选的 `damage`、`defence`、`utilities` 规则。 |
 | `classic/item.yml` | Classic 模式下使用高版本原生攻击机制的主手物品列表。 |
 | `profiler/*.html` | `/kbtest profiler stop` 生成的离线 KB 报告；每次检测独立保存，不覆盖旧报告。 |
 
@@ -113,16 +115,8 @@ tick 按服务器 tick 计；20 TPS 时 10 tick 约为 500 毫秒。这里的间
 |---|---|
 | `hit-interval-ticks` | 同一受击者普通近战的最小受击间隔，默认 `10`。保护期内的攻击不排队执行。 |
 | `rod-hit-interval-ticks` | 鱼竿重复受击间隔；实际间隔取此值与 `hit-interval-ticks` 的较大值。 |
-| `utilities.potion-throwing` / `utilities.instant-fire` | 默认关闭。还原喷溅药水出手位置和初速度，不改变滞留药水。接触火焰或灵魂火时立即点燃，`fire-ticks` 默认 120。 |
-| `utilities.free-brewing` | 默认关闭。打开空燃料酿造台时临时补 1 点燃料，最后一位玩家关闭时收回未使用的临时燃料。 |
-| `utilities.restrict-crafting` | 默认关闭。按 `denied-recipes` 列出的产物限制玩家合成（默认 `[SHIELD]`），不注销服务器配方。 |
-| `utilities.disable-chorus-fruit` / `utilities.limit-chorus-teleport` / `utilities.change-chorus-food` | 默认关闭。禁食优先；也可只修改原版紫颂果传送的抽样半径 `chorus-distance`（1–8）或营养值和饱和度 `chorus-nutrition` / `chorus-saturation`（默认 4 / 2.4）。整个 `utilities` 段仅在 Classic 且未安装 OldCombatMechanics 时启用。 |
 | `rod-melee-interval-ticks` | 鱼竿命中后接刀保护间隔；实际取三个间隔字段中的最大值。 |
 | `disable-sweep` | `true` 时关闭横扫攻击。 |
-| `defence.sword-blocking` / `defence.shield-reduction` | 默认关闭。右键主手剑格挡或调整盾牌减伤；可格挡的伤害剩余 `(原伤害 - 1) / 2`，最低为 0。不覆盖自定义格挡组件。 |
-| `defence.disable-offhand` | 默认关闭。限制副手交换、交互、食用、射击及副手图腾，不删除原有物品。 |
-| `defence.limit-reach` | 默认关闭。从眼睛到目标碰撞箱计算距离，`survival-reach` / `creative-reach` 默认 3 / 4 格，`hitbox-margin` 默认 0.1 格。只拦截超距攻击，不扩大服务端判定范围。 |
-| `defence.change-pearl-cooldown` | 默认关闭。启用后，`pearl-cooldown-ticks` 替代末影珍珠的使用冷却（0–12000，默认 0）。整个 `defence` 段仅在 Classic 且未安装 OldCombatMechanics 时启用。 |
 | `legacy-hit-effects` | `true` 时隐藏部分现代攻击提示粒子和提示音，保留受击变红、受伤声及暴击／附魔反馈；不改变伤害和 KB。 |
 | `protect-velocity-from-sync` | 是否在速度事件中保护本次 Classic 速度，降低同步插件覆盖该速度的可能。 |
 | `stop_sprint` | `false` 时按客户端疾跑状态计算 KB，攻击后的服务器疾跑重置不会消耗下一刀的疾跑加成；玩家主动停止疾跑仍生效。`true` 时按服务器疾跑状态计算。 |
@@ -130,10 +124,6 @@ tick 按服务器 tick 计；20 TPS 时 10 tick 约为 500 毫秒。这里的间
 | `jump-reset-window-ticks` | 确认跳跃输入、跳跃事件及成功移动的有效窗口长度，默认 `2` tick。 |
 | `click-density-enabled` | 同时采样瞬时双击与最近 10 tick 的持续对点，取较强的一项，最多减少自身沿受击方向的水平退速 20%。20 TPS 下，稳定 13 CPS 约减 4–6%，20 CPS 减 12%。停手 4 tick 清零。 |
 | `legacy-axe-damage` | 是否在 Classic 中把标准木／金、石、铁、钻石斧基础总伤害适配为 1.8 数值 4/5/6/7。它改变伤害，不是 KB 参数。 |
-| `damage.tools` / `damage.sharpness` | 默认关闭。主手剑和镐 +1、锹 -0.5、三叉戟近战 -1，不覆盖自定义攻击属性。斧头仍用上面的独立开关。锋利补足到每级 1.25 点，仅计算玩家实际近战攻击。 |
-| `damage.sprint-criticals` | 默认关闭。符合下落暴击条件的疾跑近战补 50% 基础伤害，原生暴击不重复加成。 |
-| `damage.armour` / `damage.random-protection` | 默认关闭。玩家受近战、弹射物、爆炸伤害时每点护甲减伤 4%，上限 80%。保护附魔按旧版点数另算；随机开关仅在此减伤规则启用时生效。 |
-| `damage.durability` / `damage.wear-per-hit` | 默认关闭。近战与弹射物命中时，每件受损护甲消耗指定耐久（默认 1，范围 1–64），保留耐久附魔已抵扣的部分。整个 `damage` 段仅在 Classic 且未安装 OldCombatMechanics 时启用。 |
 | `legacy-potion-effects` | 默认开启。按旧版时长处理标准饮用和喷溅药水，例如延长再生饮用 120 秒、喷溅最多 90 秒。喷溅保留距离衰减；瞬间、滞留、带自定义效果或时长倍率的药水不改。 |
 | `legacy-potion-damage` | 默认开启。力量每级 +130%，虚弱每级 -0.5 点，替代对应原版攻击属性加成。主手是 `modern-items` 时使用原版加成。 |
 | `legacy-golden-apples` | 默认开启。普通金苹果提供再生 II 5 秒，附魔金苹果提供再生 V 30 秒、抗性提升 I 与抗火 I 各 5 分钟。两者均提供伤害吸收 I 2 分钟。已有自定义食用组件的苹果、合成配方和食用冷却不改。 |
@@ -142,6 +132,50 @@ tick 按服务器 tick 计；20 TPS 时 10 tick 约为 500 毫秒。这里的间
 以上四项只作用于 Classic 中未被排除的玩家。加载时若检测到 OldCombatMechanics，由它管理这四项，避免叠加。修改后执行 `/mkb reload`；已获得的药水效果不会被清除或重新计时。
 
 旧字段 `reset-sprint-on-hit` 仅作兼容：未设置 `stop_sprint` 时可代替它；不要同时设置相反的值。
+
+#### 4.0.0 可选规则
+
+下面三组开关默认关闭，只对 Classic 中未被排除的玩家生效。启动时检测到 OldCombatMechanics（OCM）会跳过这三组规则，避免同一效果计算两次。
+
+例如，只想让剑能右键格挡、锋利按旧版计算、喷溅药水按旧版出手，可在 `classic/combat.yml` 中修改以下字段。已有同名段时直接改值，不要重复添加段名。保存后在 Classic 模式执行 `/mkb reload`。
+
+```yaml
+damage:
+  sharpness: true
+defence:
+  sword-blocking: true
+utilities:
+  potion-throwing: true
+```
+
+完整默认值见 [classic/combat.yml](src/main/resources/classic/combat.yml)。下表参数按所属段填写，例如在 `defence:` 下设置 `pearl-cooldown-ticks`。
+
+##### 伤害与护甲（damage）
+
+| 参数 | 含义 |
+|---|---|
+| `tools` / `sharpness` | 主手剑和镐 +1、锹 -0.5、三叉戟近战 -1，不覆盖自定义攻击属性。斧头仍用 `legacy-axe-damage`。锋利补足到每级 1.25 点，仅计算玩家实际近战攻击。 |
+| `sprint-criticals` | 符合下落暴击条件的疾跑近战补 50% 基础伤害，原生暴击不重复加成。 |
+| `armour` / `random-protection` | 玩家受近战、弹射物、爆炸伤害时每点护甲减伤 4%，上限 80%。保护附魔按旧版点数另算；随机开关仅在此减伤规则启用时生效。 |
+| `durability` / `wear-per-hit` | 近战与弹射物命中时，每件受损护甲消耗指定耐久（默认 1，范围 1–64），保留耐久附魔已抵扣的部分。 |
+
+##### 格挡与交互距离（defence）
+
+| 参数 | 含义 |
+|---|---|
+| `sword-blocking` / `shield-reduction` | 右键主手剑格挡或调整盾牌减伤；可格挡的伤害剩余 `(原伤害 - 1) / 2`，最低为 0。不覆盖自定义格挡组件。 |
+| `disable-offhand` | 限制副手交换、交互、食用、射击及副手图腾，不删除原有物品。 |
+| `limit-reach` | 从眼睛到目标碰撞箱计算距离，`survival-reach` / `creative-reach` 默认 3 / 4 格，`hitbox-margin` 默认 0.1 格。只拦截超距攻击，不扩大服务端判定范围。 |
+| `change-pearl-cooldown` | 启用后，`pearl-cooldown-ticks` 替代末影珍珠的使用冷却（0–12000，默认 0）。 |
+
+##### 投掷与物品交互（utilities）
+
+| 参数 | 含义 |
+|---|---|
+| `potion-throwing` / `instant-fire` | 还原喷溅药水出手位置和初速度，不改变滞留药水。接触火焰或灵魂火时立即点燃，`fire-ticks` 默认 120。 |
+| `free-brewing` | 打开空燃料酿造台时临时补 1 点燃料，最后一位玩家关闭时收回未使用的临时燃料。 |
+| `restrict-crafting` | 按 `denied-recipes` 列出的产物限制玩家合成（默认 `[SHIELD]`），不注销服务器配方。 |
+| `disable-chorus-fruit` / `limit-chorus-teleport` / `change-chorus-food` | 禁食优先；也可只修改原版紫颂果传送的抽样半径 `chorus-distance`（1–8）或营养值和饱和度 `chorus-nutrition` / `chorus-saturation`（默认 4 / 2.4）。 |
 
 ### `classic/item.yml`
 
