@@ -452,6 +452,70 @@ public class ClassicCombatTest {
     private void enableModernItems(String... names) {
         settings = settings.withItems(new ItemCombat(Set.of(names), settings.withMode(CombatMode.MODERN, ClassicSettings.defaults())));
     }
+    @Test public void naturalRegenIsOptInAndRestoresOnlyTheRateItChanged() throws Exception {
+        var rate = new AtomicInteger(10);
+        when(victim.getSaturatedRegenRate()).thenAnswer(call -> rate.get());
+        when(victim.getUnsaturatedRegenRate()).thenReturn(80);
+        doAnswer(call -> { rate.set(call.getArgument(0)); return null; }).when(victim).setSaturatedRegenRate(anyInt());
+        classic.reconcile(victim);
+        assertEquals(10, rate.get());
+        var file = temporary.newFile("combat.yml").toPath();
+        java.nio.file.Files.writeString(file, "legacy-natural-regen: true\n");
+        settings = settings.withMode(CombatMode.CLASSIC, ClassicSettings.load(file));
+        classic.reconcile(victim);
+        assertEquals(80, rate.get());
+        var heal = new EntityRegainHealthEvent(victim, .25, EntityRegainHealthEvent.RegainReason.SATIATED);
+        var potion = new EntityRegainHealthEvent(victim, .25, EntityRegainHealthEvent.RegainReason.MAGIC_REGEN);
+        classic.naturalHealing(heal);
+        classic.naturalHealing(potion);
+        assertEquals(1, heal.getAmount(), 0);
+        assertEquals(.25, potion.getAmount(), 0);
+        var exhaustion = new EntityExhaustionEvent(victim, EntityExhaustionEvent.ExhaustionReason.REGEN, 6);
+        classic.naturalExhaustion(exhaustion);
+        assertEquals(3, exhaustion.getExhaustion(), 0);
+        settings = settings.withMode(CombatMode.MODERN, settings.classic());
+        classic.reconcile(victim);
+        assertEquals(10, rate.get());
+        settings = settings.withMode(CombatMode.CLASSIC, settings.classic());
+        classic.reconcile(victim);
+        rate.set(25);
+        classic.close();
+        assertEquals(25, rate.get());
+    }
+
+    @Test public void strengthAndWeaknessPreserveVanillaModifiersAndDoNotStack() {
+        var attributes = axeAttributes();
+        var strength = NamespacedKey.minecraft("effect.strength");
+        var weakness = NamespacedKey.minecraft("effect.weakness");
+        var boost = new NamespacedKey("modernknockback", "potion_strength");
+        var offset = new NamespacedKey("modernknockback", "potion_offset");
+        var op = AttributeModifier.Operation.ADD_NUMBER;
+        var vanilla = new AttributeModifier(strength, 6, op);
+        attributes.put(strength, vanilla);
+        classic.reconcile(victim);
+        classic.reconcile(victim);
+        assertEquals(3, attributes.size());
+        assertSame(vanilla, attributes.get(strength));
+        assertEquals(-6, attributes.get(offset).getAmount(), 0);
+        assertEquals(2.6, attributes.get(boost).getAmount(), 0);
+        assertEquals(AttributeModifier.Operation.ADD_SCALAR, attributes.get(boost).getOperation());
+        attributes.remove(strength);
+        attributes.put(weakness, new AttributeModifier(weakness, -4, op));
+        classic.reconcile(victim);
+        assertFalse(attributes.containsKey(boost));
+        assertEquals(3.5, attributes.get(offset).getAmount(), 0);
+        enableModernItems("MACE");
+        axe(Material.MACE);
+        classic.reconcile(victim);
+        assertEquals(Set.of(weakness), attributes.keySet());
+        axe(Material.IRON_SWORD);
+        classic.reconcile(victim);
+        assertTrue(attributes.containsKey(offset));
+        settings = settings.withMode(CombatMode.MODERN, ClassicSettings.defaults());
+        classic.reconcile(victim);
+        assertEquals(Set.of(weakness), attributes.keySet());
+    }
+
     @Test public void selectedItemsRestoreNativeAttackSpeedOnHeldSwitchAndReload() {
         axeAttributes(); enableModernItems("MACE", "DIAMOND_SPEAR");
         var key = new NamespacedKey(plugin, "classic_attack_speed");

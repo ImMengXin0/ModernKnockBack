@@ -47,6 +47,10 @@ public final class ProfilerConfiguration {
             values.put(combat + "click-density-enabled", c.clickDensityEnabled());
             values.put(combat + "legacy-hit-effects", c.legacyHitEffects());
             values.put(combat + "legacy-axe-damage", c.legacyAxeDamage());
+            values.put(combat + "legacy-potion-effects", c.legacyPotionEffects());
+            values.put(combat + "legacy-potion-damage", c.legacyPotionDamage());
+            values.put(combat + "legacy-golden-apples", c.legacyGoldenApples());
+            values.put(combat + "legacy-natural-regen", c.legacyNaturalRegen());
             values.put(prefix + "effective.classic.rod-hit-interval-ticks", c.effectiveRodHitTicks());
             values.put(prefix + "effective.classic.rod-melee-interval-ticks", c.effectiveRodMeleeTicks());
             settings.profiles().entrySet().stream().sorted(Map.Entry.comparingByKey())
@@ -150,6 +154,10 @@ public final class ProfilerConfiguration {
         d.put("combat.yml.click-density-enabled", "Classic 是否按瞬时双击和最近 10 tick 的持续实体攻击选取较高的水平减退比例，最多 20%。");
         d.put("combat.yml.legacy-hit-effects", "Classic 使用旧版受击观感，过滤现代强弱击提示音和伤害指示粒子，保留正常受击反馈。");
         d.put("combat.yml.legacy-axe-damage", "Classic 对适用的普通斧头使用 1.8 基础伤害；自定义攻击属性等例外仍保留原值。");
+        d.put("combat.yml.legacy-potion-effects", "Classic 使用旧版饮用和喷溅药水时长。");
+        d.put("combat.yml.legacy-potion-damage", "Classic 力量每级 +130%，虚弱每级 -0.5。");
+        d.put("combat.yml.legacy-golden-apples", "Classic 使用旧版普通和附魔金苹果效果。");
+        d.put("combat.yml.legacy-natural-regen", "Classic 将原版自然回血改为每 80 tick 回复半颗心。");
         d.put("effective.classic.rod-hit-interval-ticks", "实际鱼竿受击保护 tick，取近战与鱼竿受击间隔的最大值；仅 Classic 生效。");
         d.put("effective.classic.rod-melee-interval-ticks", "实际竿接刀保护 tick，取近战、鱼竿、竿接刀三项的最大值；仅 Classic 生效。");
         d.put("item.yml.modern-items", "Classic 中改用现代攻击方式及 Modern KB 配置的物品列表。");

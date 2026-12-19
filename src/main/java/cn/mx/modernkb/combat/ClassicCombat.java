@@ -119,6 +119,8 @@ public final class ClassicCombat implements Listener {
     private final CombatTracker tracker;
     private final RodVelocity rodVelocity;
     private final NamespacedKey speedKey, axeKey, savedImmunityKey, appliedImmunityKey;
+    private final boolean ownsEffects;
+    private final Set<UUID> adjustedRegen = ConcurrentHashMap.newKeySet();
     private final Map<UUID, LivingEntity> managed = new ConcurrentHashMap<>();
     private final Map<UUID, Hit> hits = new ConcurrentHashMap<>();
     private final Map<UUID, Ground> grounds = new ConcurrentHashMap<>();
@@ -139,6 +141,12 @@ public final class ClassicCombat implements Listener {
         this(plugin, settings, players, tracker, RodVelocity.deferred());
     }
     public ClassicCombat(Plugin plugin, Supplier<Settings> settings, PlayerStore players, CombatTracker tracker, RodVelocity rodVelocity) {
+        this(plugin, settings, players, tracker, rodVelocity, true);
+    }
+    public boolean ownsEffects() { return ownsEffects; }
+    public ClassicCombat(Plugin plugin, Supplier<Settings> settings, PlayerStore players, CombatTracker tracker,
+                         RodVelocity rodVelocity, boolean ownsEffects) {
+        this.ownsEffects = ownsEffects;
         this.plugin = plugin; this.settings = settings; this.players = players; this.tracker = tracker;
         this.rodVelocity = rodVelocity;
         speedKey = new NamespacedKey("modernknockback", "classic_attack_speed");
@@ -162,6 +170,7 @@ public final class ClassicCombat implements Listener {
         managed.put(entity.getUniqueId(), entity);
         var data = entity.getPersistentDataContainer();
         if (entity instanceof Player player) {
+            reconcileRegen(player, ownsEffects && config.classic().legacyNaturalRegen());
             reconcileWeapon(player, player.getInventory() == null ? null : player.getInventory().getItemInMainHand(), config);
         }
         if (!data.has(savedImmunityKey, PersistentDataType.INTEGER))
@@ -169,10 +178,38 @@ public final class ClassicCombat implements Listener {
         setImmunity(entity, modernHit ? data.get(savedImmunityKey, PersistentDataType.INTEGER)
                 : config.classic().hitIntervalTicks() * 2, modernHit);
     }
+    // Keep vanilla food ticks, hunger requirements and the naturalRegeneration gamerule.
+    // Only own the vanilla 10/80 rates. Do not reset another plugin's custom rate on exit.
+    private void reconcileRegen(Player player, boolean enabled) {
+        UUID id = player.getUniqueId();
+        if (!enabled || player.getUnsaturatedRegenRate() != 80) {
+            if (adjustedRegen.remove(id) && player.getSaturatedRegenRate() == 80) player.setSaturatedRegenRate(10);
+        } else if (player.getSaturatedRegenRate() == 10) {
+            player.setSaturatedRegenRate(80);
+            adjustedRegen.add(id);
+        } else if (player.getSaturatedRegenRate() != 80) adjustedRegen.remove(id);
+    }
+    private boolean legacyRegen(Player player) {
+        Settings config = settings.get();
+        return config.classicEnabled() && config.classic().legacyNaturalRegen()
+                && adjustedRegen.contains(player.getUniqueId()) && !players.get(player.getUniqueId()).excluded()
+                && player.getSaturatedRegenRate() == 80 && player.getUnsaturatedRegenRate() == 80;
+    }
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void naturalHealing(EntityRegainHealthEvent event) {
+        if (event.getRegainReason() == EntityRegainHealthEvent.RegainReason.SATIATED
+                && event.getEntity() instanceof Player player && legacyRegen(player)) event.setAmount(1);
+    }
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void naturalExhaustion(EntityExhaustionEvent event) {
+        if (event.getExhaustionReason() == EntityExhaustionEvent.ExhaustionReason.REGEN
+                && event.getEntity() instanceof Player player && legacyRegen(player)) event.setExhaustion(3);
+    }
     private void reconcileWeapon(Player player, org.bukkit.inventory.ItemStack item, Settings config) {
         boolean classic = config.classicEnabled() && eligible(player, config);
         boolean modern = classic && item != null && config.modernItem(item.getType().name());
         reconcileAxe(player, classic && !modern && config.classic().legacyAxeDamage() ? item : null);
+        if (ownsEffects) ClassicPotionDamage.reconcile(player, classic && !modern && config.classic().legacyPotionDamage());
         var speed = player.getAttribute(Attribute.ATTACK_SPEED);
         if (speed == null) return;
         if (!classic || modern) {
@@ -242,6 +279,16 @@ public final class ClassicCombat implements Listener {
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void potionChanged(org.bukkit.event.entity.EntityPotionEffectEvent event) {
+        if (!ownsEffects || !(event.getEntity() instanceof Player player) || !CombatTracker.owns(player)) return;
+        var type = event.getModifiedType();
+        if (type != org.bukkit.potion.PotionEffectType.STRENGTH && type != org.bukkit.potion.PotionEffectType.WEAKNESS) return;
+        // The event fires before vanilla changes its modifiers. Clear now, then read the final attribute.
+        ClassicPotionDamage.reconcile(player, false);
+        if (settings.get().classicEnabled()) refreshEquipment(player);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void held(PlayerItemHeldEvent event) {
         Player player = event.getPlayer();
         if (!CombatTracker.owns(player)) return;
@@ -284,6 +331,8 @@ public final class ClassicCombat implements Listener {
         clickDensity.clear(entity.getUniqueId());
         if (entity instanceof Player player) {
             reconcileAxe(player, null);
+            reconcileRegen(player, false);
+            if (ownsEffects) ClassicPotionDamage.reconcile(player, false);
             var speed = entity.getAttribute(Attribute.ATTACK_SPEED);
             if (speed != null && speed.getModifier(speedKey) != null) speed.removeModifier(speedKey);
         }
@@ -812,6 +861,7 @@ public final class ClassicCombat implements Listener {
     @EventHandler public void removed(EntityRemoveEvent event) {
         UUID id = event.getEntity().getUniqueId();
         clear(id); managed.remove(id);
+        if (event.getEntity() instanceof Player player) reconcileRegen(player, false);
     }
     private void clear(UUID id) { rangedDelivery.clear(id); hits.remove(id); pending.remove(id); grounds.remove(id); jumps.clear(id); clickDensity.clear(id); contactHits.remove(id); }
     public long preventedHits() { return preventedHits.sum(); }
@@ -822,6 +872,7 @@ public final class ClassicCombat implements Listener {
         // Paper owns all entities here. Folia disallows scheduling new plugin tasks during disable;
         // persistent immunity markers are recovered on the next enable/join, modifiers are transient.
         for (LivingEntity entity : new ArrayList<>(managed.values())) if (CombatTracker.owns(entity)) restore(entity);
+        adjustedRegen.clear();
         hits.clear(); pending.clear(); velocityEvents.clear(); prepared.clear(); nativeThrows.clear(); rangedDelivery.clear(); grounds.clear(); jumps.clear(); contactHits.clear(); managed.clear(); contactScope.remove();
     }
 }
