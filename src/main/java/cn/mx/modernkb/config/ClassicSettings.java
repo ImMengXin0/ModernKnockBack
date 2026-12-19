@@ -5,6 +5,7 @@ import java.util.Set;
 
 /** Attack charge and hurt immunity are deliberately separate settings. */
 public record ClassicSettings(int hitIntervalTicks, int rodHitIntervalTicks, boolean disableSweep,
+                              DefenceRules defence,
                               boolean protectVelocityFromSync, boolean resetSprintOnHit,
                               boolean jumpResetEnabled, int jumpResetWindowTicks, int rodMeleeIntervalTicks,
                               boolean clickDensityEnabled, boolean legacyHitEffects, boolean legacyAxeDamage,
@@ -23,6 +24,7 @@ public record ClassicSettings(int hitIntervalTicks, int rodHitIntervalTicks, boo
                            boolean legacyPotionEffects, boolean legacyPotionDamage, boolean legacyGoldenApples,
                            boolean legacyNaturalRegen) {
         this(hitIntervalTicks, rodHitIntervalTicks, disableSweep,
+                DefenceRules.defaults(),
                 protectVelocityFromSync, resetSprintOnHit,
                 jumpResetEnabled, jumpResetWindowTicks, rodMeleeIntervalTicks,
                 clickDensityEnabled, legacyHitEffects, legacyAxeDamage,
@@ -84,7 +86,7 @@ public record ClassicSettings(int hitIntervalTicks, int rodHitIntervalTicks, boo
         return read(yaml);
     }
     static ClassicSettings read(org.bukkit.configuration.file.YamlConfiguration yaml) {
-        Set<String> allowed = Set.of("hit-interval-ticks", "rod-hit-interval-ticks", "disable-sweep", "protect-velocity-from-sync",
+        Set<String> allowed = Set.of("defence", "hit-interval-ticks", "rod-hit-interval-ticks", "disable-sweep", "protect-velocity-from-sync",
                 "stop_sprint", "reset-sprint-on-hit", "jump-reset-enabled", "jump-reset-window-ticks", "rod-melee-interval-ticks",
                 "click-density-enabled", "legacy-hit-effects", "legacy-axe-damage",
                 "legacy-potion-effects", "legacy-potion-damage", "legacy-golden-apples", "legacy-natural-regen");
@@ -96,7 +98,9 @@ public record ClassicSettings(int hitIntervalTicks, int rodHitIntervalTicks, boo
         if (!yaml.contains("stop_sprint")) stopSprint = legacyReset;
         return new ClassicSettings(ticks(yaml.get("hit-interval-ticks"), 10, "hit-interval-ticks"),
                 ticks(yaml.get("rod-hit-interval-ticks"), 10, "rod-hit-interval-ticks"),
-                KnockbackProfile.bool(yaml, "disable-sweep", true), KnockbackProfile.bool(yaml, "protect-velocity-from-sync", true),
+                KnockbackProfile.bool(yaml, "disable-sweep", true),
+                DefenceRules.read(yaml),
+                KnockbackProfile.bool(yaml, "protect-velocity-from-sync", true),
                 stopSprint, KnockbackProfile.bool(yaml, "jump-reset-enabled", true),
                 ticks(yaml.get("jump-reset-window-ticks"), 2, "jump-reset-window-ticks"),
                 ticks(yaml.get("rod-melee-interval-ticks"), 10, "rod-melee-interval-ticks"),

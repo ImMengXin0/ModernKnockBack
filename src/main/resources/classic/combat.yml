@@ -12,6 +12,19 @@ rod-hit-interval-ticks: 10
 # 两个 rod 字段兼容旧配置，可单独延长保护；三项均为 1..40。
 rod-melee-interval-ticks: 10
 disable-sweep: true
+
+# 防御与操作限制，默认均关闭。距离单位为格，珍珠冷却单位为 tick。
+defence:
+  sword-blocking: false
+  shield-reduction: false
+  disable-offhand: false
+  limit-reach: false
+  survival-reach: 3.0
+  creative-reach: 4.0
+  hitbox-margin: 0.1
+  change-pearl-cooldown: false
+  pearl-cooldown-ticks: 0
+
 # 旧版命中反馈：隐藏现代伤害指示粒子和强击/弱击/暴击/击退/无伤害攻击提示音。
 # 保留受击变红、受伤声、暴击/附魔粒子、挥手与既有固定受击晃动。
 # 仅影响 classic 接收玩家的视听效果，不改变 KB、伤害或受击间隔；false 可恢复这些现代效果。

@@ -64,6 +64,7 @@ public final class ModernKnockbackPlugin extends JavaPlugin implements ModernKno
             gui = new KnockbackGui(this, () -> settings, this::editGuiProfile);
             profiler = new KnockbackProfiler(this, () -> settings, players, tracker, this::profilerCounters, sync::status);
             collisions = new ClientCollisions(this, () -> settings, players, profiler);
+            if (ownEffects) Bukkit.getPluginManager().registerEvents(new ClassicDefence(this, () -> settings, players), this);
             knockback = new KnockbackListener(() -> settings, players, tracker, sync::active, classic, profiler);
             rods = new RodListener(this, () -> settings, players, tracker, classic, RodCollision.forServer());
             var motion = new ThrowableMotion();
