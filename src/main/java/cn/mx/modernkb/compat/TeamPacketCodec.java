@@ -34,6 +34,14 @@ final class TeamPacketCodec {
     private final HurtAnimationFilter hurtAnimation = new HurtAnimationFilter();
     private final VelocityPacketClassifier velocityPackets = new VelocityPacketClassifier();
 
+    boolean isPosition(Object packet) {
+        return switch (packet.getClass().getName()) {
+            case "net.minecraft.network.protocol.game.ServerboundMovePlayerPacket$Pos",
+                 "net.minecraft.network.protocol.game.ServerboundMovePlayerPacket$PosRot" -> true;
+            default -> false;
+        };
+    }
+
     TeamPacketCodec() throws ReflectiveOperationException {
         packetConstructor.setAccessible(true); method.setAccessible(true);
         for (String property : List.of("DisplayName", "PlayerPrefix", "PlayerSuffix", "Color", "NametagVisibility", "Options")) {

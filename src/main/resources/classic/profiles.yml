@@ -16,14 +16,14 @@ defaults:
     enabled: true
     cast-interval-ticks: 3
     recast-delay-ticks: 1
-    horizontal-speed-multiplier: 1.10
+    horizontal-speed-multiplier: 1.0
     vertical-speed-multiplier: 1.0
-    # 下落加速度倍率，1.0 原版；建议 1.5，范围 1.0～4.0，不是出杆初速度倍率。
+    # 下落加速度倍率，1.0 保留所选弹道的重力，范围 1.0～4.0。
     gravity-multiplier: 1.0
     max-distance: 24.0
     max-lifetime-ticks: 0
     # 0.4 对应完整基础向量；命中走 0 伤害投射物受击判定，显示受击并击退。
-    # 默认不扣血；不清空已有免疫，允许正伤害接刀。classic 收杆不拉回生物。
+    # 默认不扣血；接剑时机见 combat.yml 的 rod-tuning。Classic 收杆不拉回生物。
     impact-strength: 0.4
 profiles:
   default: {}
@@ -45,7 +45,8 @@ profiles:
       enabled: true
       cast-interval-ticks: 2
       recast-delay-ticks: 0
-      horizontal-speed-multiplier: 1.15
+      # 开启 legacy-flight 后，1.0 即旧版基础初速（平抛约 1.5 格/tick）；1.15 会再加速 15%。
+      horizontal-speed-multiplier: 1.0
       vertical-speed-multiplier: 1.0
       # 加快鱼钩下落可改为 1.5；仅空中未命中的飞行阶段生效。
       gravity-multiplier: 1.0

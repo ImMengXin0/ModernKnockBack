@@ -49,7 +49,20 @@ public final class ClassicCombat implements Listener {
     }
     private record Ground(double y, boolean limited) {}
     private record DensityAttempt(Settings settings, boolean blockedByClassic) {}
-    private record ContactStamp(Settings settings, int tick, EntityDamageByEntityEvent damage, EntityKnockbackEvent knockback) {}
+    // Read and written only by the victim's region. A swing can authorize exactly one damage event.
+    private static final class SwordWindow {
+        final UUID angler;
+        final int immunity;
+        int age = -1;
+        EntityDamageByEntityEvent claimed;
+        SwordWindow(UUID angler, int immunity) { this.angler = angler; this.immunity = immunity; }
+    }
+    private record ContactStamp(Settings settings, int tick, EntityDamageByEntityEvent damage,
+                                EntityKnockbackEvent knockback, SwordWindow sword) {
+        ContactStamp(Settings settings, int tick, EntityDamageByEntityEvent damage, EntityKnockbackEvent knockback) {
+            this(settings, tick, damage, knockback, null);
+        }
+    }
     private record Pending(Settings settings, int tick, EntityDamageByEntityEvent damage,
                            EntityKnockbackEvent knockback, boolean rod, boolean leafFlush, Object generation) {}
     private record VelocityGuard(Pending token, Vector velocity, boolean leafFlushFollows) {}
@@ -372,6 +385,58 @@ public final class ClassicCombat implements Listener {
                 && (hit.knockback == null || !hit.knockback.isCancelled())
                 && within(hit.tick, victim.getTicksLived(), config.classic().effectiveRodMeleeTicks());
     }
+    // Only the angler may shorten a timer we set ourselves, while it still counts down as expected.
+    private boolean canAdvanceSword(Player attacker, LivingEntity victim, Settings config, ContactStamp hit) {
+        if (hit == null || hit.settings != config || hit.sword == null || !hit.sword.angler.equals(attacker.getUniqueId())) return false;
+        int age = victim.getTicksLived() - hit.tick;
+        if (age < config.classic().effectiveRodSwordTicks() || age >= config.classic().effectiveRodMeleeTicks()
+                || age == hit.sword.age || hit.damage.isCancelled() || hit.knockback.isCancelled()
+                || victim.getLastDamageCause() != hit.damage || victim.getLastDamage() != 0
+                || activeContacts.containsKey(victim.getUniqueId()) || victim.getMaximumNoDamageTicks() != hit.sword.immunity
+                || victim.getNoDamageTicks() != hit.sword.immunity - age) return false;
+        String item = CombatItems.held(attacker);
+        return item.endsWith("_SWORD") && !config.modernItem(item);
+    }
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void acceptSword(PrePlayerAttackEntityEvent event) {
+        Settings config = settings.get();
+        if (!config.classicEnabled() || !event.willAttack() || event.isCancelled()
+                || !(event.getAttacked() instanceof LivingEntity victim) || !CombatTracker.owns(victim)) return;
+        ContactStamp hit = contactHits.get(victim.getUniqueId());
+        Player attacker = event.getPlayer();
+        if (hit == null || hit.sword == null || !CombatTracker.owns(attacker) || !canAdvanceSword(attacker, victim, config, hit)
+                || !eligible(victim, config) || players.get(attacker.getUniqueId()).excluded() || blocked(victim, config)) return;
+        hit.sword.age = victim.getTicksLived() - hit.tick;
+        hit.sword.claimed = null;
+        victim.setNoDamageTicks(hit.sword.immunity / 2);
+    }
+    private SwordWindow pendingSword(LivingEntity victim, EntityDamageByEntityEvent damage) {
+        ContactStamp hit = contactHits.get(victim.getUniqueId());
+        if (hit == null || hit.sword == null || hit.settings != settings.get() || hit.sword.age < 0
+                || hit.sword.age != victim.getTicksLived() - hit.tick || hit.sword.claimed != null
+                || damage.getCause() != EntityDamageEvent.DamageCause.ENTITY_ATTACK
+                || !(damage.getDamager() instanceof Player player) || !CombatTracker.owns(player)
+                || !hit.sword.angler.equals(player.getUniqueId()) || damage.getDamageSource().getDirectEntity() != player
+                || !CombatItems.held(player).endsWith("_SWORD")) return null;
+        return hit.sword;
+    }
+    private boolean claimSword(LivingEntity victim, EntityDamageByEntityEvent damage) {
+        SwordWindow sword = pendingSword(victim, damage);
+        if (sword == null) return false;
+        sword.claimed = damage;
+        return true;
+    }
+    // A protection plugin can still veto the damage after the pre-attack event. Restore only our timer.
+    private void cancelSword(LivingEntity victim, EntityDamageByEntityEvent event) {
+        ContactStamp hit = contactHits.get(victim.getUniqueId());
+        if (hit == null || hit.sword == null || hit.settings != settings.get() || hit.sword.age < 0
+                || hit.sword.age != victim.getTicksLived() - hit.tick) return;
+        SwordWindow sword = hit.sword;
+        if (sword.claimed != event && !claimSword(victim, event)) return;
+        if (victim.getLastDamageCause() == hit.damage && victim.getLastDamage() == 0
+                && victim.getMaximumNoDamageTicks() == sword.immunity && victim.getNoDamageTicks() == sword.immunity / 2)
+            victim.setNoDamageTicks(sword.immunity - sword.age);
+    }
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void beforeAttack(PrePlayerAttackEntityEvent event) {
         reconcile(event.getPlayer());
@@ -385,7 +450,8 @@ public final class ClassicCombat implements Listener {
             if (blockedByRod(victim, config)) { event.setCancelled(true); preventedHits.increment(); }
             return;
         }
-        boolean blocked = blocked(victim, config) || blockedByRod(victim, config);
+        boolean blocked = blocked(victim, config) || blockedByRod(victim, config)
+                && !canAdvanceSword(event.getPlayer(), victim, config, contactHits.get(victim.getUniqueId()));
         if (densityEligible(event.getPlayer(), config) && victim != event.getPlayer())
             densityAttempts.put(event, new DensityAttempt(config, blocked));
         if (blocked) { event.setCancelled(true); preventedHits.increment(); }
@@ -436,13 +502,19 @@ public final class ClassicCombat implements Listener {
         boolean repeat = event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK
                 && tracker.isRegularityFollowUp(event.getDamager(), victim);
         if (config.classic().disableSweep() && event.getCause() == EntityDamageEvent.DamageCause.ENTITY_SWEEP_ATTACK
-                || (!repeat && blocked(victim, config)) || meleeDamage(event) && blockedByRod(victim, config)) {
+                || (!repeat && blocked(victim, config))
+                || meleeDamage(event) && blockedByRod(victim, config) && (repeat || !claimSword(victim, event))) {
             event.setCancelled(true); preventedHits.increment();
         }
     }
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.MONITOR)
     public void acceptedDamage(EntityDamageByEntityEvent event) {
         Settings config = settings.get();
+        if (event.isCancelled()) {
+            if (config.classicEnabled() && event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK
+                    && event.getEntity() instanceof LivingEntity victim && CombatTracker.owns(victim)) cancelSword(victim, event);
+            return;
+        }
         ContactScope rod = contactScope.get();
         if (rod != null && rod.damaging && event.getEntity() == rod.victim
                 && event.getDamageSource().getDirectEntity() == rod.direct) {
@@ -530,7 +602,14 @@ public final class ClassicCombat implements Listener {
         ContactScope rod = contactFor(event);
         boolean scopedContact = rod != null && rod.victim == victim && context.type() == rod.type;
         if (!scopedContact && context.type().melee() && blockedByRod(victim, config)) {
-            event.setCancelled(true); preventedComponents.increment(); return null;
+            Hit sword = hits.get(id);
+            ContactStamp contact = contactHits.get(id);
+            if (sword == null || sword.settings != config || sword.tick != now || sword.damage == null
+                    || sword.damage.isCancelled() || victim.getLastDamageCause() != sword.damage
+                    || contact == null || contact.sword == null || contact.sword.claimed != sword.damage
+                    || !contact.sword.angler.equals(context.attacker())) {
+                event.setCancelled(true); preventedComponents.increment(); return null;
+            }
         }
         if (scopedContact && rod.applied) { event.setCancelled(true); preventedComponents.increment(); return null; }
         Hit hit = scopedContact ? null : hits.get(id);
@@ -570,9 +649,16 @@ public final class ClassicCombat implements Listener {
         if (value == null || event.isCancelled() || value.settings != settings.get()
                 || !(event.getEntity() instanceof LivingEntity victim) || !CombatTracker.owns(victim)) return;
         value.calculation.commit().run();
-        if (nativeThrow != null) contactHits.put(victim.getUniqueId(),
-                new ContactStamp(value.settings, victim.getTicksLived(), nativeThrow.damage, event));
+        if (nativeThrow != null) {
+            var stamp = new ContactStamp(value.settings, victim.getTicksLived(), nativeThrow.damage, event);
+            contactHits.put(victim.getUniqueId(), stamp);
+            expireContact(victim, stamp);
+        }
         applied(victim, value.settings, value.context, event, nativeThrow);
+    }
+    private void expireContact(LivingEntity victim, ContactStamp stamp) {
+        var cleanup = new RemoveEntryTask<>(contactHits, victim.getUniqueId(), stamp);
+        victim.getScheduler().runDelayed(plugin, cleanup, cleanup, stamp.settings.classic().effectiveRodMeleeTicks() + 1L);
     }
     private boolean heightLimited(LivingEntity victim, KnockbackProfile profile) {
         UUID id = victim.getUniqueId();
@@ -753,16 +839,29 @@ public final class ClassicCombat implements Listener {
             };
             boolean sent;
             try {
-                sent = currentHit.getAsBoolean()
-                        && (!(victim instanceof Player player) || rodVelocity.deliver(player, previousVelocity, currentHit));
+                DamageSource feedback = hook != null && current.damage.getDamage() == 0 && current.damage.getFinalDamage() == 0
+                        ? current.damage.getDamageSource() : null;
+                sent = currentHit.getAsBoolean() && (!(victim instanceof Player player)
+                        || rodVelocity.deliver(player, previousVelocity, currentHit, feedback));
             } catch (RuntimeException | Error failure) {
                 discardContact(current, previousImmunity, previousDamage);
                 throw failure;
             }
             if (sent) {
+                if (!currentHit.getAsBoolean()) return RodResult.APPLIED;
+                boolean zero = current.damage.getDamage() == 0 && current.damage.getFinalDamage() == 0;
+                ContactStamp completed = contactHits.get(victimId);
+                if (completed == null || completed.damage != current.damage) return RodResult.APPLIED;
+                if (hook != null && zero && current.immunityWindow > 0
+                        && config.classic().effectiveRodSwordTicks() < config.classic().effectiveRodMeleeTicks()) {
+                    var armed = new ContactStamp(config, now, current.damage, current.knockback,
+                            new SwordWindow(shooterId, current.immunityWindow));
+                    if (!contactHits.replace(victimId, completed, armed)) return RodResult.APPLIED;
+                    completed = armed;
+                }
+                expireContact(victim, completed);
                 if (hook != null) ClassicRodContact.attach(hook, victim, plugin, currentHit);
-                if (currentHit.getAsBoolean() && victim instanceof Player
-                        && current.damage.getDamage() == 0 && current.damage.getFinalDamage() == 0) {
+                else if (zero && victim instanceof Player) {
                     // CraftBukkit adds 90 degrees; native yaw 0 matches the fixed 1.8 tilt.
                     victim.playHurtAnimation(-90f);
                     var sound = victim.getHurtSound();

@@ -1,5 +1,6 @@
 package cn.mx.modernkb.profiler;
 
+import cn.mx.modernkb.api.CombatMode;
 import cn.mx.modernkb.config.ClassicSettings;
 import cn.mx.modernkb.config.KnockbackProfile;
 import cn.mx.modernkb.config.Settings;
@@ -34,25 +35,8 @@ public final class ProfilerConfiguration {
                     .forEach(e -> values.put(prefix + "config.yml.profiles." + e.getKey(), e.getValue()));
             settings.matchups().entrySet().stream().sorted(Map.Entry.comparingByKey())
                     .forEach(e -> values.put(prefix + "config.yml.matchups." + e.getKey(), e.getValue()));
-            ClassicSettings c = settings.classic();
-            String combat = prefix + "combat.yml.";
-            values.put(combat + "hit-interval-ticks", c.hitIntervalTicks());
-            values.put(combat + "rod-hit-interval-ticks", c.rodHitIntervalTicks());
-            values.put(combat + "rod-melee-interval-ticks", c.rodMeleeIntervalTicks());
-            values.put(combat + "disable-sweep", c.disableSweep());
-            values.put(combat + "protect-velocity-from-sync", c.protectVelocityFromSync());
-            values.put(combat + "stop_sprint", c.stopSprint());
-            values.put(combat + "jump-reset-enabled", c.jumpResetEnabled());
-            values.put(combat + "jump-reset-window-ticks", c.jumpResetWindowTicks());
-            values.put(combat + "click-density-enabled", c.clickDensityEnabled());
-            values.put(combat + "legacy-hit-effects", c.legacyHitEffects());
-            values.put(combat + "legacy-axe-damage", c.legacyAxeDamage());
-            values.put(combat + "legacy-potion-effects", c.legacyPotionEffects());
-            values.put(combat + "legacy-potion-damage", c.legacyPotionDamage());
-            values.put(combat + "legacy-golden-apples", c.legacyGoldenApples());
-            values.put(combat + "legacy-natural-regen", c.legacyNaturalRegen());
-            values.put(prefix + "effective.classic.rod-hit-interval-ticks", c.effectiveRodHitTicks());
-            values.put(prefix + "effective.classic.rod-melee-interval-ticks", c.effectiveRodMeleeTicks());
+            // Modern and item exceptions never load Classic combat.yml. Do not export placeholder defaults.
+            if (settings.mode() == CombatMode.CLASSIC) classic(values, prefix, settings.classic());
             settings.profiles().entrySet().stream().sorted(Map.Entry.comparingByKey())
                     .forEach(e -> profile(values, prefix + "profiles.yml.profiles." + e.getKey() + ".", e.getValue()));
             values.put(prefix + "item.yml.modern-items", settings.items().modernItems().stream().sorted().toList());
@@ -61,6 +45,59 @@ public final class ProfilerConfiguration {
         } finally {
             visiting.remove(settings);
         }
+    }
+
+    private static void classic(Map<String, Object> values, String prefix, ClassicSettings c) {
+        String combat = prefix + "combat.yml.";
+        values.put(combat + "hit-interval-ticks", c.hitIntervalTicks());
+        values.put(combat + "rod-hit-interval-ticks", c.rodHitIntervalTicks());
+        values.put(combat + "rod-melee-interval-ticks", c.rodMeleeIntervalTicks());
+        values.put(combat + "rod-tuning.legacy-flight", c.rodTuning().legacyFlight());
+        values.put(combat + "rod-tuning.rewind-ticks", c.rodTuning().rewindTicks());
+        values.put(combat + "rod-tuning.sword-advance-ticks", c.rodTuning().swordAdvanceTicks());
+        values.put(prefix + "effective.classic.rod-sword-ticks", c.effectiveRodSwordTicks());
+        values.put(combat + "disable-sweep", c.disableSweep());
+        values.put(combat + "protect-velocity-from-sync", c.protectVelocityFromSync());
+        values.put(combat + "stop_sprint", c.stopSprint());
+        values.put(combat + "jump-reset-enabled", c.jumpResetEnabled());
+        values.put(combat + "jump-reset-window-ticks", c.jumpResetWindowTicks());
+        values.put(combat + "click-density-enabled", c.clickDensityEnabled());
+        values.put(combat + "legacy-hit-effects", c.legacyHitEffects());
+        values.put(combat + "legacy-axe-damage", c.legacyAxeDamage());
+        values.put(combat + "legacy-potion-effects", c.legacyPotionEffects());
+        values.put(combat + "legacy-potion-damage", c.legacyPotionDamage());
+        values.put(combat + "legacy-golden-apples", c.legacyGoldenApples());
+        values.put(combat + "legacy-natural-regen", c.legacyNaturalRegen());
+        values.put(prefix + "effective.classic.rod-hit-interval-ticks", c.effectiveRodHitTicks());
+        values.put(prefix + "effective.classic.rod-melee-interval-ticks", c.effectiveRodMeleeTicks());
+        values.put(combat + "damage.tools", c.damage().tools());
+        values.put(combat + "damage.sharpness", c.damage().sharpness());
+        values.put(combat + "damage.sprint-criticals", c.damage().sprintCriticals());
+        values.put(combat + "damage.armour", c.damage().armour());
+        values.put(combat + "damage.random-protection", c.damage().randomProtection());
+        values.put(combat + "damage.durability", c.damage().durability());
+        values.put(combat + "damage.wear-per-hit", c.damage().wearPerHit());
+        values.put(combat + "defence.sword-blocking", c.defence().swordBlocking());
+        values.put(combat + "defence.shield-reduction", c.defence().shieldReduction());
+        values.put(combat + "defence.disable-offhand", c.defence().disableOffhand());
+        values.put(combat + "defence.limit-reach", c.defence().limitReach());
+        values.put(combat + "defence.survival-reach", c.defence().survivalReach());
+        values.put(combat + "defence.creative-reach", c.defence().creativeReach());
+        values.put(combat + "defence.hitbox-margin", c.defence().hitboxMargin());
+        values.put(combat + "defence.change-pearl-cooldown", c.defence().changePearlCooldown());
+        values.put(combat + "defence.pearl-cooldown-ticks", c.defence().pearlCooldownTicks());
+        values.put(combat + "utilities.potion-throwing", c.utilities().potionThrowing());
+        values.put(combat + "utilities.instant-fire", c.utilities().instantFire());
+        values.put(combat + "utilities.fire-ticks", c.utilities().fireTicks());
+        values.put(combat + "utilities.free-brewing", c.utilities().freeBrewing());
+        values.put(combat + "utilities.restrict-crafting", c.utilities().restrictCrafting());
+        values.put(combat + "utilities.denied-recipes", c.utilities().deniedRecipes().stream().map(Enum::name).sorted().toList());
+        values.put(combat + "utilities.disable-chorus-fruit", c.utilities().disableChorusFruit());
+        values.put(combat + "utilities.limit-chorus-teleport", c.utilities().limitChorusTeleport());
+        values.put(combat + "utilities.chorus-distance", c.utilities().chorusDistance());
+        values.put(combat + "utilities.change-chorus-food", c.utilities().changeChorusFood());
+        values.put(combat + "utilities.chorus-nutrition", c.utilities().chorusNutrition());
+        values.put(combat + "utilities.chorus-saturation", c.utilities().chorusSaturation());
     }
 
     private static void profile(Map<String, Object> values, String prefix, KnockbackProfile p) {
@@ -146,6 +183,10 @@ public final class ProfilerConfiguration {
         d.put("combat.yml.hit-interval-ticks", "Classic 同一受击者共享的近战受击间隔；20 TPS 下每 tick 为 50ms。");
         d.put("combat.yml.rod-hit-interval-ticks", "Classic 鱼竿受击保护配置；实际不会短于近战受击间隔。");
         d.put("combat.yml.rod-melee-interval-ticks", "Classic 鱼竿命中后转近战的保护配置；实际取三个受击间隔的最大值。");
+        d.put("combat.yml.rod-tuning.legacy-flight", "Classic 鱼竿按旧版手部出手点、散布、初速和空中重力飞行。");
+        d.put("combat.yml.rod-tuning.rewind-ticks", "直接检测未命中才回看横移，0 关闭，2 仅在出杆者 ping > 50ms 且记录连续时生效。");
+        d.put("combat.yml.rod-tuning.sword-advance-ticks", "本人零伤害竿接普通剑最多提前多少 tick，不缩短重复鱼竿保护。");
+        d.put("effective.classic.rod-sword-ticks", "本人零伤害竿接 Classic 普通剑的最早 tick；额外受击保护仍优先。");
         d.put("combat.yml.disable-sweep", "Classic 是否关闭横扫攻击与对应横扫效果。");
         d.put("combat.yml.protect-velocity-from-sync", "Classic 是否在速度事件中保护本次已经计算出的速度，避免同步插件再次改写。");
         d.put("combat.yml.stop_sprint", "false 使用客户端 START/STOP 疾跑状态；true 接受服务端攻击后的原生疾跑重置。");
@@ -158,8 +199,36 @@ public final class ProfilerConfiguration {
         d.put("combat.yml.legacy-potion-damage", "Classic 力量每级 +130%，虚弱每级 -0.5。");
         d.put("combat.yml.legacy-golden-apples", "Classic 使用旧版普通和附魔金苹果效果。");
         d.put("combat.yml.legacy-natural-regen", "Classic 将原版自然回血改为每 80 tick 回复半颗心。");
+        d.put("combat.yml.damage.tools", "调整普通剑、镐、锹和三叉戟近战基础伤害；斧头仍由 legacy-axe-damage 控制。");
+        d.put("combat.yml.damage.sharpness", "玩家实际近战攻击时将锋利额外伤害补到每级 1.25 点。");
+        d.put("combat.yml.damage.sprint-criticals", "符合下落暴击条件的疾跑近战补 50% 基础伤害；原生暴击不叠加。");
+        d.put("combat.yml.damage.armour", "近战、弹射物及爆炸按每点护甲减伤 4%（最多 80%），并计算旧版保护附魔。");
+        d.put("combat.yml.damage.random-protection", "启用 armour 时随机化保护附魔的有效点数。");
+        d.put("combat.yml.damage.durability", "近战和弹射物命中时改用固定护甲耐久损耗，保留耐久附魔的减免。");
+        d.put("combat.yml.damage.wear-per-hit", "启用 durability 时每件受损护甲每次消耗的耐久点数（1～64）。");
+        d.put("combat.yml.defence.sword-blocking", "右键主手剑格挡，可格挡伤害降为 (原伤害 − 1) / 2，最低为 0。");
+        d.put("combat.yml.defence.shield-reduction", "盾牌按旧版格挡公式减伤，保留原盾牌的格挡延迟和冷却。");
+        d.put("combat.yml.defence.disable-offhand", "限制副手交换、交互、食用、射击和副手图腾，不删除物品。");
+        d.put("combat.yml.defence.limit-reach", "只拒绝超过距离上限的攻击，不扩大核心的原生命中范围；Modern 物品例外除外。");
+        d.put("combat.yml.defence.survival-reach", "启用 limit-reach 时非创造玩家的攻击距离上限（格）。");
+        d.put("combat.yml.defence.creative-reach", "启用 limit-reach 时创造玩家的攻击距离上限（格）。");
+        d.put("combat.yml.defence.hitbox-margin", "测量眼睛到目标碰撞箱最近点时，碰撞箱向各方向外扩的距离（格）；不影响鱼钩。");
+        d.put("combat.yml.defence.change-pearl-cooldown", "是否替换末影珍珠的使用冷却，不改变飞行或传送伤害。");
+        d.put("combat.yml.defence.pearl-cooldown-ticks", "启用 change-pearl-cooldown 时的末影珍珠冷却（0～12000 tick）。");
+        d.put("combat.yml.utilities.potion-throwing", "调整喷溅药水的出手位置和初速，不改滞留药水或药效时长。");
+        d.put("combat.yml.utilities.instant-fire", "接触火焰或灵魂火受伤时尝试立即点燃玩家。");
+        d.put("combat.yml.utilities.fire-ticks", "启用 instant-fire 时点燃持续时间（tick）。");
+        d.put("combat.yml.utilities.free-brewing", "在玩家操作无燃料酿造台时临时提供燃料。");
+        d.put("combat.yml.utilities.restrict-crafting", "阻止合成清单中的产物，不移除全服配方。");
+        d.put("combat.yml.utilities.denied-recipes", "启用 restrict-crafting 时限制的合成产物材质列表。");
+        d.put("combat.yml.utilities.disable-chorus-fruit", "禁止食用紫颂果，优先于传送距离和食物属性设置。");
+        d.put("combat.yml.utilities.limit-chorus-teleport", "改变原版紫颂果随机传送的抽样范围。");
+        d.put("combat.yml.utilities.chorus-distance", "启用 limit-chorus-teleport 时的传送抽样半径（1～8 格）。");
+        d.put("combat.yml.utilities.change-chorus-food", "替换原版紫颂果的营养值和饱和度。");
+        d.put("combat.yml.utilities.chorus-nutrition", "启用 change-chorus-food 时紫颂果恢复的饥饿值。");
+        d.put("combat.yml.utilities.chorus-saturation", "启用 change-chorus-food 时紫颂果提供的饱和度。");
         d.put("effective.classic.rod-hit-interval-ticks", "实际鱼竿受击保护 tick，取近战与鱼竿受击间隔的最大值；仅 Classic 生效。");
-        d.put("effective.classic.rod-melee-interval-ticks", "实际竿接刀保护 tick，取近战、鱼竿、竿接刀三项的最大值；仅 Classic 生效。");
+        d.put("effective.classic.rod-melee-interval-ticks", "通用接刀保护 tick，取近战、鱼竿、竿接刀三项的最大值；本人接剑另见 rod-sword-ticks。");
         d.put("item.yml.modern-items", "Classic 中改用现代攻击方式及 Modern KB 配置的物品列表。");
         d.put("effective.item-modern.loaded", "是否存在同批次加载的 Modern 物品例外配置；相关值以 item-modern. 前缀完整列出。");
         String p = "profiles.yml.profiles.*.";
@@ -177,9 +246,9 @@ public final class ProfilerConfiguration {
         d.put(p + "rod.enabled", "启用鱼钩轨迹控制及 Classic 鱼竿 KB；关闭时恢复原版处理。");
         d.put(p + "rod.cast-interval-ticks", "相邻两次投出鱼钩的最小服务器 tick 间隔。");
         d.put(p + "rod.recast-delay-ticks", "收杆后允许下一次投出鱼钩的等待 tick。");
-        d.put(p + "rod.horizontal-speed-multiplier", "鱼钩初始水平速度倍率，1.0 为原版。");
-        d.put(p + "rod.vertical-speed-multiplier", "鱼钩初始垂直速度倍率，1.0 为原版。");
-        d.put(p + "rod.gravity-multiplier", "鱼钩飞行中的重力倍率，1.0 为原版，越大下落越快。");
+        d.put(p + "rod.horizontal-speed-multiplier", "所选弹道的水平初速倍率，1.0 保留基准值；Classic 旧版平抛约 1.5 格/tick。");
+        d.put(p + "rod.vertical-speed-multiplier", "所选弹道的垂直初速倍率，1.0 保留基准值。");
+        d.put(p + "rod.gravity-multiplier", "所选弹道的重力倍率，1.0 保留基准值，越大下落越快。");
         d.put(p + "rod.max-distance", "从抛出位置起允许的最大鱼钩飞行距离，单位为方块；0 不额外限制。");
         d.put(p + "rod.max-lifetime-ticks", "鱼钩飞行寿命 tick 上限，0 不额外限制。");
         d.put(p + "rod.impact-strength", "鱼竿命中强度；Classic 以该值除以 0.4 缩放目标向量，0.4 为完整向量。");

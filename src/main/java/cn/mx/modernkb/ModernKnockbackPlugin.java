@@ -58,17 +58,17 @@ public final class ModernKnockbackPlugin extends JavaPlugin implements ModernKno
             LeafVelocityDispatch.initialize();
             boolean ownEffects = Bukkit.getPluginManager().getPlugin("OldCombatMechanics") == null;
             if (ownEffects) Bukkit.getPluginManager().registerEvents(new ClassicConsumables(() -> settings, players), this);
-            else getLogger().info("OldCombatMechanics detected; leaving potions, apples and natural regeneration to it");
+            else getLogger().info("OldCombatMechanics detected; skipping Classic consumables, damage, defence and utilities rules");
             classic = new ClassicCombat(this, () -> settings, players, tracker, RodVelocity.forServer(), ownEffects);
             if (ownEffects) Bukkit.getPluginManager().registerEvents(new ClassicDamage(() -> settings, players), this);
             pushing = new PlayerPushRules(this, () -> settings, players);
             gui = new KnockbackGui(this, () -> settings, this::editGuiProfile);
-            profiler = new KnockbackProfiler(this, () -> settings, players, tracker, this::profilerCounters, sync::status);
+            profiler = new KnockbackProfiler(this, () -> settings, players, tracker, this::profilerCounters, sync::status, ownEffects);
             collisions = new ClientCollisions(this, () -> settings, players, profiler);
             if (ownEffects) Bukkit.getPluginManager().registerEvents(new ClassicDefence(this, () -> settings, players), this);
             knockback = new KnockbackListener(() -> settings, players, tracker, sync::active, classic, profiler);
-            rods = new RodListener(this, () -> settings, players, tracker, classic, RodCollision.forServer());
             var motion = new ThrowableMotion();
+            rods = new RodListener(this, () -> settings, players, tracker, classic, RodCollision.forServer(), motion);
             var throwableLaunch = new ClassicThrowableLaunch(this, () -> settings, players, motion);
             var bowLaunch = new ClassicBowLaunch(() -> settings, players, motion);
             if (ownEffects) Bukkit.getPluginManager().registerEvents(new ClassicUtilities(() -> settings, players, motion), this);
@@ -288,7 +288,11 @@ public final class ModernKnockbackPlugin extends JavaPlugin implements ModernKno
             Messages.plain(sender, Messages.bullet("攻击蓄力", "§f无 §8(§7modern-items 除外§8)"));
             Messages.plain(sender, Messages.bullet("受击间隔", "§f" + settings.classic().hitIntervalTicks()
                     + " §7tick §8| §7鱼竿 §f" + settings.classic().effectiveRodHitTicks()
-                    + " §8| §7鱼竿接刀 §f" + settings.classic().effectiveRodMeleeTicks()));
+                    + " §8| §7通用接刀 §f" + settings.classic().effectiveRodMeleeTicks()));
+            var tuning = settings.classic().rodTuning();
+            Messages.plain(sender, Messages.bullet("鱼竿", "§7旧版弹道 " + Messages.onOff(tuning.legacyFlight())
+                    + " §8| §7横移回看 §f" + tuning.rewindTicks() + " tick §8| §7本人竿接剑最早 §f"
+                    + settings.classic().effectiveRodSwordTicks() + " tick"));
             Messages.plain(sender, Messages.bullet("速度同步保护", Messages.onOff(settings.classic().protectVelocityFromSync())
                     + " §8| §7stop_sprint §8» " + Messages.onOff(settings.classic().stopSprint())));
             Messages.plain(sender, Messages.bullet("jump reset", Messages.onOff(settings.classic().jumpResetEnabled())
@@ -302,7 +306,27 @@ public final class ModernKnockbackPlugin extends JavaPlugin implements ModernKno
                             + Messages.onOff(settings.classic().legacyPotionDamage()) + " / "
                             + Messages.onOff(settings.classic().legacyGoldenApples()) : "由 OldCombatMechanics 接管"));
             if (classic.ownsEffects()) Messages.plain(sender, Messages.bullet("旧版自然回血", Messages.onOff(settings.classic().legacyNaturalRegen())));
-            Messages.plain(sender, Messages.bullet("原生命中检测", "§f原版攻击距离 §8| §7鱼钩余量 §f0.3 §8| §7玩家互推 §8关闭"));
+            var defence = settings.classic().defence();
+            String reach = classic.ownsEffects() && defence.limitReach()
+                    ? "§f原生判定 + 距离上限 §7生存 §f" + defence.survivalReach() + " §7创造 §f" + defence.creativeReach()
+                    + " §7碰撞箱余量 §f" + defence.hitboxMargin()
+                    : classic.ownsEffects() ? "§f原版攻击距离" : "§7本插件未限制攻击距离";
+            Messages.plain(sender, Messages.bullet("命中检测", reach + " §8| §7鱼钩余量 §f0.3 §8| §7玩家互推 §8关闭"));
+            if (classic.ownsEffects()) {
+                var damage = settings.classic().damage();
+                var utilities = settings.classic().utilities();
+                Messages.plain(sender, Messages.bullet("伤害规则", "§7工具 " + Messages.onOff(damage.tools())
+                        + " §7锋利 " + Messages.onOff(damage.sharpness()) + " §7疾跑暴击 " + Messages.onOff(damage.sprintCriticals())
+                        + " §7护甲 " + Messages.onOff(damage.armour()) + " §7耐久 " + Messages.onOff(damage.durability())));
+                Messages.plain(sender, Messages.bullet("防御规则", "§7剑格挡 " + Messages.onOff(defence.swordBlocking())
+                        + " §7盾减伤 " + Messages.onOff(defence.shieldReduction()) + " §7禁副手 " + Messages.onOff(defence.disableOffhand())
+                        + " §7珍珠冷却 §f" + (defence.changePearlCooldown() && !settings.modernItem("ENDER_PEARL")
+                        ? defence.pearlCooldownTicks() + " tick" : "原版")));
+                Messages.plain(sender, Messages.bullet("交互规则", "§7喷溅弹道 " + Messages.onOff(utilities.potionThrowing() && !settings.modernItem("SPLASH_POTION"))
+                        + " §7立即点燃 " + Messages.onOff(utilities.instantFire()) + " §7免燃料 " + Messages.onOff(utilities.freeBrewing())
+                        + " §7限制合成 " + Messages.onOff(utilities.restrictCrafting()) + " §7禁紫颂果 "
+                        + Messages.onOff(utilities.disableChorusFruit() && !settings.modernItem("CHORUS_FRUIT"))));
+            } else Messages.plain(sender, Messages.bullet("Classic 扩展规则", "§7检测到 OldCombatMechanics，本插件跳过四组规则"));
             Messages.plain(sender, Messages.bullet("Modern 工具例外", "§f" + settings.items().modernItems().size()
                     + " 个 §8(§7classic/item.yml§8)"));
             Messages.plain(sender, Messages.bullet("例外 KB 来源", "§f" + (settings.items().modern() == null ? "未启用"

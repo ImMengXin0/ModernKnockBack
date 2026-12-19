@@ -26,15 +26,15 @@ Minecraft 1.21.11（Java 21）及 26.1–26.4（Java 25） [下载正式版](htt
 |---|---|
 | `/mkb help` | 查看中文命令帮助。 |
 | `/kb gui` | 打开当前模式的配置菜单；仅玩家可用。菜单可选择默认值或 profile，修改后立即校验、保存并应用。 |
-| `/mkb` 或 `/mkb status` | 查看插件、服务器、当前模式、profile 数量、击退处理统计、KnockbackSync 状态，以及 Classic 的受击间隔和保护状态。 |
+| `/mkb` 或 `/mkb status` | 查看插件、服务器、当前模式、profile 数量、击退处理统计、KnockbackSync 状态，以及 Classic 受击间隔、命中距离限制、互推和扩展规则接管状态。 |
 | `/mkb list` | 列出当前模式可用的 profile。 |
 | `/mkb view <profile>` | 查看指定 profile 当前加载的参数。 |
 | `/mkb reload` | 校验并重载当前模式的配置；Classic 同时重载 `item.yml` 和所需的 Modern 配置。 |
 | `/kbtest classic` | 切换到 Classic 模式。模式会保存并在服务器重启后继续使用。 |
 | `/kbtest modern` | 切换到 Modern 模式。模式会保存并在服务器重启后继续使用。 |
 | `/kbtest reload` | 重载当前模式的配置。 |
-| `/kbtest profiler open` | 开始记录当前模式的 KB、速度事件、本人速度包、Modern 玩家直接近战的受伤反馈与速度包提交间隔、受击后 1～6 tick 的逐 tick 位移和 Ping，并保存完整有效参数与插件环境快照。Classic 的 Modern 物品例外单独标识；切换模式、reload 和 GUI 改参会追加参数快照。 |
-| `/kbtest profiler stop` | 停止并在后台生成 `profiler/kb-<会话ID>.html`，返回服务器本机文件链接。报告自带统计图、分析图、筛选和完整参数，下载到本机即可离线查看。 |
+| `/kbtest profiler open` | 开始记录当前模式的 KB、速度事件、本人速度包、Modern 玩家直接近战的受伤反馈与速度包提交间隔、受击后 1～6 tick 的逐 tick 位移、双方协议号与 Ping，并保存参数与插件环境快照。Classic 的 Modern 物品例外单独标识；切换模式、reload 和 GUI 改参会追加参数快照。 |
+| `/kbtest profiler stop` | 停止并在后台生成 `profiler/kb-<会话ID>.html`，返回服务器本机文件链接。报告支持按客户端协议筛选，查看首拍位移、连续有效近战间隔、速度事件和本地发包时序，下载后可离线查看。 |
 | `/kbtest profiler status` | 查看采集状态和已记录事件数量。 |
 | `/kbtest profiler report` | 再次显示本次插件运行期间最近生成的报告位置和可复制文件链接。 |
 | `/mkb get <玩家名或UUID>` | 查看玩家当前 profile 和是否被排除。玩家名仅能解析在线玩家；离线玩家请用 UUID。 |
@@ -56,6 +56,8 @@ Minecraft 1.21.11（Java 21）及 26.1–26.4（Java 25） [下载正式版](htt
 选 profile 的优先级：精确 `matchups` → 玩家手动分配的非 `default` profile（`respect-player-profile: true` 时）→ 类型路由 → `default`。`profiles.yml` 中未写出的字段继承 `defaults`。profile 自己的 `enabled: false` 只关闭该 profile；`config.yml` 的 `enabled: false` 关闭整套模式配置。
 
 Profiler 无需新增配置项，最多记录 15 分钟或 10000 条 KB 事件，达到限制会自动停止并导出；插件正常卸载也会保存进行中的检测。未开启时只检查采集状态。报告中分开显示击退增量、Bukkit 速度事件、受击者连接上的实体速度包（含组合包）和逐 tick 累计位移。包明细最多保留每条事件前 8 个候选，区分本地写出成功、失败、尚未确认；本机编码前的观察不能证明客户端收包或丢包。逐 tick 位移以实际实体 tick 为准，传送、重生、新受击或停止检测会保留已有点、标出中断或缺失。报告按完整六点轨迹统计“前两 tick 未动、之后移动”和“六 tick 均未动”，可按事件编号查看详情。速度事件只在前三 tick 内关联；速度包按同一玩家最近一次未取消击退的轨迹窗口关联，一刀可能有多个击退分量，也可能观察到无关的同玩家速度包。
+
+Classic 报告会记录 `combat.yml` 的全部参数，包括 `damage`、`defence` 和 `utilities`。若检测到 OldCombatMechanics，报告会标记本插件跳过的扩展规则；Modern 模式和 Classic 的 Modern 物品例外不读取这份文件。近战间隔按同一受击者实际生效的普通 Classic 近战击退计算，传送、重生、配置变化或其他有效击退会中断统计。双方协议号优先取自 ViaVersion，否则使用 Paper 可见的协议号；经过代理转换时，服务器看到的协议号不一定等于客户端原始版本。
 
 报告的 Ping 是服务器提供的往返延迟估计，事件处理耗时和 KB 到速度事件的时间仅代表服务端阶段；无法据此测量客户端收包时间或真实丢包率。插件列表、监听顺序和向量改写只帮助排查相关性，不自动认定某个插件造成了改写。HTML 不上传数据、不依赖外部网站；文件链接指向服务器磁盘，远程管理员应下载 HTML 后打开。报告会包含参测玩家名称与 UUID，应按管理数据保管。
 
@@ -105,7 +107,11 @@ Classic 中，玩家用弓射出的普通箭和手抛的鸡蛋、雪球都从旧
 
 Classic 中玩家投出的鸡蛋和雪球命中其他玩家时共用 `classic/config.yml` 的 `egg-snowball` 路由。默认调 `classic/profiles.yml` → `profiles.egg_snowball.classic`：`horizontal: 0.40` 是沿入射方向的水平速度，`vertical-ground: 0.34`、`vertical-air: 0.28` 分别为接地和空中的上抬速度（格/tick）。零伤害命中共用鱼竿的受击和接刀保护窗口；不会改变孵鸡或雪球打烈焰人的规则。修改后用 `/kbtest reload` 生效。
 
-鱼竿使用独立 profile。当前 `fishing_rod` 默认水平 `0.50`、地面和空中 Y `0.34`，且关闭疾跑附加；鱼竿不会套用近战疾跑加成。
+鱼竿使用独立 profile。`profiles.fishing_rod.classic` 默认水平 `0.50`、地面和空中 Y `0.34`，不加近战疾跑推力。Classic 零伤害竿命中玩家时，先确认受击和速度事件，再在同一 tick 发送受伤反馈、固定方向动画和一次速度。命中不扣血、收杆不拉人；同一鱼钩不能重复击退。受击者由客户端播放受伤声；出杆者和旁观者在 16 格内且能看到目标时也会听到一次受伤声。无需额外配置。
+
+开启 `rod-tuning.legacy-flight` 时，鱼钩从手侧 0.16 格、眼下 0.10 格抛出，使用旧版散布，不叠加玩家移动速度。空中每 tick 先移动，再从垂直速度减去 `0.04 × gravity-multiplier`，最后各方向乘 `0.92`。挂人、落地或入水后结束飞行修正。
+
+升级只补缺失字段。要按旧版基准试打，请将 `classic/profiles.yml` → `profiles.fishing_rod.rod` 下的水平速度、垂直速度和重力倍率都设为 `1.0`。旧配置中的水平 `1.15` 会继续生效：忽略散布时，平抛约为 `1.5 × 1.15 = 1.725` 格/tick。手动分配其他 profile 时，检查该 profile 及 `defaults.rod`。修改后用 `/mkb reload` 载入，`/mkb status` 查看实际保护窗口。
 
 ### `classic/combat.yml`
 
@@ -115,7 +121,10 @@ tick 按服务器 tick 计；20 TPS 时 10 tick 约为 500 毫秒。这里的间
 |---|---|
 | `hit-interval-ticks` | 同一受击者普通近战的最小受击间隔，默认 `10`。保护期内的攻击不排队执行。 |
 | `rod-hit-interval-ticks` | 鱼竿重复受击间隔；实际间隔取此值与 `hit-interval-ticks` 的较大值。 |
-| `rod-melee-interval-ticks` | 鱼竿命中后接刀保护间隔；实际取三个间隔字段中的最大值。 |
+| `rod-melee-interval-ticks` | 通用接刀保护，取三个间隔字段的最大值。鸡蛋、雪球、他人攻击和非普通剑都保留完整窗口。 |
+| `rod-tuning.legacy-flight` | 默认 `true`，使用 1.8.9 的出手点、初速、散布及空中弹道；`false` 沿用原先核心弹道。两者都叠加 profile 的倍率。 |
+| `rod-tuning.rewind-ticks` | `0` 关闭，默认 `1`。仅直接检测未命中时，按目标近期横移复查本步轨迹，最多补偿 0.5 格横移，不增加前向距离。设 `2` 时，出杆者 ping 超过 50 ms 且历史连续才多回看一拍。 |
+| `rod-tuning.sword-advance-ticks` | `0` 关闭，默认 `1`，最大 `2`。仅本人零伤害竿接 Classic 普通剑可提前，默认 10 → 9 tick；连杆仍为 10 tick。提前后最早为第 8 tick；原窗口 ≤8、鱼竿保护长于近战或有额外免疫时不提前。被拦截的点击不排队。 |
 | `disable-sweep` | `true` 时关闭横扫攻击。 |
 | `legacy-hit-effects` | `true` 时隐藏部分现代攻击提示粒子和提示音，保留受击变红、受伤声及暴击／附魔反馈；不改变伤害和 KB。 |
 | `protect-velocity-from-sync` | 是否在速度事件中保护本次 Classic 速度，降低同步插件覆盖该速度的可能。 |
@@ -165,8 +174,10 @@ utilities:
 |---|---|
 | `sword-blocking` / `shield-reduction` | 右键主手剑格挡或调整盾牌减伤；可格挡的伤害剩余 `(原伤害 - 1) / 2`，最低为 0。不覆盖自定义格挡组件。 |
 | `disable-offhand` | 限制副手交换、交互、食用、射击及副手图腾，不删除原有物品。 |
-| `limit-reach` | 从眼睛到目标碰撞箱计算距离，`survival-reach` / `creative-reach` 默认 3 / 4 格，`hitbox-margin` 默认 0.1 格。只拦截超距攻击，不扩大服务端判定范围。 |
+| `limit-reach` | 默认关闭，沿用 3.9.0 的原生命中判定。开启后只在原生攻击请求上额外检查距离：攻击者眼睛到目标碰撞箱最近点，生存 / 创造上限 `survival-reach` / `creative-reach` 默认 3 / 4 格。`hitbox-margin` 默认 0.1 格，只在计算时对各面放宽，不改变实体大小或补发攻击。攻击双方任一玩家被排除、主手属于 `modern-items` 时均跳过。 |
 | `change-pearl-cooldown` | 启用后，`pearl-cooldown-ticks` 替代末影珍珠的使用冷却（0–12000，默认 0）。 |
+
+例如，正对目标、眼睛与目标身体等高时，若身体前沿距离为 3.05 格，`3.0` 上限配 `0.1` 余量不会拦截已有攻击请求，配 `0.0` 则会拦截。两种配置都不能让原本挥空的攻击命中。要保持 3.9.0 的手感，保留 `limit-reach: false`。玩家间防互推与鱼钩的 0.3 格碰撞余量由各自的逻辑处理，和这项余量不相加。
 
 ##### 投掷与物品交互（utilities）
 
@@ -223,9 +234,9 @@ Modern 普通模式调整原生 KB 增量：最终速度由原有速度和击退
 | `rod.enabled` | 是否启用插件鱼竿控制；Classic 下也控制自定义鱼竿 KB。 |
 | `rod.cast-interval-ticks` | 两次成功出杆的最短间隔。 |
 | `rod.recast-delay-ticks` | 收杆后再次出杆前的最短等待时间。 |
-| `rod.horizontal-speed-multiplier` | 鱼钩出杆时水平初速度倍率，`1.0` 为原版。 |
-| `rod.vertical-speed-multiplier` | 鱼钩出杆时垂直初速度倍率，`1.0` 为原版。 |
-| `rod.gravity-multiplier` | 鱼钩飞行时的额外下落加速度倍率；`1.0` 为原版，调高会更快下落。 |
+| `rod.horizontal-speed-multiplier` | 水平初速倍率，`1.0` 保留所选弹道的初速。 |
+| `rod.vertical-speed-multiplier` | 垂直初速倍率，`1.0` 保留所选弹道的初速。 |
+| `rod.gravity-multiplier` | 重力倍率；`1.0` 保留所选弹道的重力，调高会更快下落。 |
 | `rod.max-distance` | 鱼钩飞行距离上限；`0` 不添加距离限制。 |
 | `rod.max-lifetime-ticks` | 鱼钩寿命上限；`0` 不添加寿命限制。 |
 | `rod.impact-strength` | 鱼钩碰撞 KB 强度；`0` 关闭碰撞 KB。Classic 中 `0.4` 是完整向量强度；Modern 中作为原生击退强度使用。它不增加鱼竿伤害，也不控制收杆拉回力度。 |

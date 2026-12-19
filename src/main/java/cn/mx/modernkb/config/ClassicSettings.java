@@ -11,7 +11,17 @@ public record ClassicSettings(int hitIntervalTicks, int rodHitIntervalTicks, boo
                               UtilitiesRules utilities,
                               boolean clickDensityEnabled, boolean legacyHitEffects, boolean legacyAxeDamage,
                               DamageRules damage,
-                              Consumables consumables) {
+                              Consumables consumables, RodRules rodTuning) {
+    /** Binary compatibility with the published 4.0.0 configuration constructor. */
+    public ClassicSettings(int hitIntervalTicks, int rodHitIntervalTicks, boolean disableSweep, DefenceRules defence,
+                           boolean protectVelocityFromSync, boolean resetSprintOnHit, boolean jumpResetEnabled,
+                           int jumpResetWindowTicks, int rodMeleeIntervalTicks, UtilitiesRules utilities,
+                           boolean clickDensityEnabled, boolean legacyHitEffects, boolean legacyAxeDamage,
+                           DamageRules damage, Consumables consumables) {
+        this(hitIntervalTicks, rodHitIntervalTicks, disableSweep, defence, protectVelocityFromSync, resetSprintOnHit,
+                jumpResetEnabled, jumpResetWindowTicks, rodMeleeIntervalTicks, utilities, clickDensityEnabled,
+                legacyHitEffects, legacyAxeDamage, damage, consumables, RodRules.defaults());
+    }
     public record Consumables(boolean durations, boolean damage, boolean apples, boolean regeneration) {}
     public boolean legacyPotionEffects() { return consumables.durations(); }
     public boolean legacyPotionDamage() { return consumables.damage(); }
@@ -82,6 +92,12 @@ public record ClassicSettings(int hitIntervalTicks, int rodHitIntervalTicks, boo
     public boolean stopSprint() { return resetSprintOnHit; }
     /** A sword must not interrupt the rod's own accepted hit window. */
     public int effectiveRodMeleeTicks() { return Math.max(effectiveRodHitTicks(), rodMeleeIntervalTicks); }
+    /** Only the same angler's sword may advance. Explicitly extended protection remains authoritative. */
+    public int effectiveRodSwordTicks() {
+        int full = effectiveRodMeleeTicks();
+        if (full > hitIntervalTicks || full <= 8) return full;
+        return Math.max(8, full - rodTuning.swordAdvanceTicks());
+    }
     /** Rod damage(0) shares the classic hurt window; old short rod settings cannot shorten it. */
     public int effectiveRodHitTicks() { return Math.max(hitIntervalTicks, rodHitIntervalTicks); }
     public static ClassicSettings defaults() { return new ClassicSettings(10, 10, true, true, false, true, 2); }
@@ -90,7 +106,7 @@ public record ClassicSettings(int hitIntervalTicks, int rodHitIntervalTicks, boo
         return read(yaml);
     }
     static ClassicSettings read(org.bukkit.configuration.file.YamlConfiguration yaml) {
-        Set<String> allowed = Set.of("defence", "hit-interval-ticks", "rod-hit-interval-ticks", "disable-sweep", "protect-velocity-from-sync",
+        Set<String> allowed = Set.of("rod-tuning", "defence", "hit-interval-ticks", "rod-hit-interval-ticks", "disable-sweep", "protect-velocity-from-sync",
                 "stop_sprint", "reset-sprint-on-hit", "jump-reset-enabled", "jump-reset-window-ticks", "rod-melee-interval-ticks",
                 "utilities",
                 "click-density-enabled", "legacy-hit-effects", "legacy-axe-damage",
@@ -117,7 +133,7 @@ public record ClassicSettings(int hitIntervalTicks, int rodHitIntervalTicks, boo
                 new Consumables(KnockbackProfile.bool(yaml, "legacy-potion-effects", true),
                         KnockbackProfile.bool(yaml, "legacy-potion-damage", true),
                         KnockbackProfile.bool(yaml, "legacy-golden-apples", true),
-                        KnockbackProfile.bool(yaml, "legacy-natural-regen", false)));
+                        KnockbackProfile.bool(yaml, "legacy-natural-regen", false)), RodRules.read(yaml));
     }
     private static int ticks(Object raw, int fallback, String key) {
         if (raw == null) return fallback;

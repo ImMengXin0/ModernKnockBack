@@ -452,6 +452,47 @@ public class ClassicCombatTest {
     private void enableModernItems(String... names) {
         settings = settings.withItems(new ItemCombat(Set.of(names), settings.withMode(CombatMode.MODERN, ClassicSettings.defaults())));
     }
+    @Test public void reachOnlyVetoesExistingClassicAttacksAndHonoursBothPlayers() throws Exception {
+        var defence = new ClassicDefence(plugin, () -> settings, store);
+        var box = new org.bukkit.util.BoundingBox(3.11, 64, -.3, 3.71, 65.8, .3);
+        when(attacker.getEyeLocation()).thenReturn(new Location(null, 0, 65.62, 0));
+        when(victim.getBoundingBox()).thenReturn(box);
+        java.util.function.BooleanSupplier rejected = () -> {
+            var attack = new PrePlayerAttackEntityEvent(attacker, victim, true);
+            defence.reach(attack);
+            return attack.isCancelled();
+        };
+        assertFalse(rejected.getAsBoolean()); // 3.9 and default 4.0 both leave native reach alone.
+        verify(victim, never()).getBoundingBox();
+        var combat = temporary.newFile("combat.yml").toPath();
+        java.nio.file.Files.writeString(combat, "defence:\n  limit-reach: true\n");
+        settings = settings.withMode(CombatMode.CLASSIC, ClassicSettings.load(combat));
+        assertTrue(rejected.getAsBoolean());
+        assertEquals(3.11, box.getMinX(), 0); // Margin must not mutate the entity's body.
+        when(attacker.getGameMode()).thenReturn(GameMode.CREATIVE);
+        assertFalse(rejected.getAsBoolean());
+        when(attacker.getGameMode()).thenReturn(GameMode.SURVIVAL);
+        store.excluded(victim.getUniqueId(), true);
+        assertFalse(rejected.getAsBoolean());
+        store.excluded(victim.getUniqueId(), false);
+        store.excluded(attacker.getUniqueId(), true);
+        assertFalse(rejected.getAsBoolean());
+        store.excluded(attacker.getUniqueId(), false);
+        assertTrue(rejected.getAsBoolean());
+        enableModernItems("IRON_SPEAR");
+        var hand = mock(org.bukkit.inventory.PlayerInventory.class);
+        when(attacker.getInventory()).thenReturn(hand);
+        var spear = weapon(Material.IRON_SPEAR);
+        when(hand.getItemInMainHand()).thenReturn(spear);
+        assertFalse(rejected.getAsBoolean());
+        var sword = weapon(Material.IRON_SWORD);
+        when(hand.getItemInMainHand()).thenReturn(sword);
+        assertTrue(rejected.getAsBoolean());
+        settings = settings.withMode(CombatMode.MODERN, settings.classic());
+        assertFalse(rejected.getAsBoolean());
+        verify(attacker, never()).attack(any());
+        verify(attacker, never()).getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
+    }
     @Test public void naturalRegenIsOptInAndRestoresOnlyTheRateItChanged() throws Exception {
         var rate = new AtomicInteger(10);
         when(victim.getSaturatedRegenRate()).thenAnswer(call -> rate.get());
@@ -920,6 +961,77 @@ public class ClassicCombatTest {
         assertEquals(ClassicCombat.RodResult.APPLIED, classic.rodImpactResult(hook, attacker, victim, 0.4));
         assertTrue(blocked.get());
     }
+    @Test public void onlyTheAnglersOrdinarySwordCanUseTheLastTickOfAConfirmedZeroRod() {
+        FishHook hook = rodHook(); rodDamage(hook, e -> {});
+        assertEquals(ClassicCombat.RodResult.APPLIED, classic.rodImpactResult(hook, attacker, victim, .4));
+        var hand = mock(org.bukkit.inventory.PlayerInventory.class);
+        var sword = weapon(Material.IRON_SWORD);
+        when(attacker.getInventory()).thenReturn(hand);
+        when(hand.getItemInMainHand()).thenReturn(sword);
+        when(victim.getTicksLived()).thenReturn(108);
+        when(victim.getNoDamageTicks()).thenReturn(12);
+        assertTrue(densityClick(attacker, victim).isCancelled());
+        when(victim.getTicksLived()).thenReturn(109);
+        assertTrue(densityClick(attacker, victim).isCancelled()); // Unrelated/extended immunity takes precedence.
+        when(victim.getNoDamageTicks()).thenReturn(11);
+        Player stranger = player(-1); when(stranger.getInventory()).thenReturn(hand);
+        assertTrue(densityClick(stranger, victim).isCancelled());
+        var axe = weapon(Material.IRON_AXE);
+        when(hand.getItemInMainHand()).thenReturn(axe);
+        assertTrue(densityClick(attacker, victim).isCancelled());
+        when(hand.getItemInMainHand()).thenReturn(sword);
+        var denied = new PrePlayerAttackEntityEvent(attacker, victim, true);
+        classic.beforeAttack(denied); denied.setCancelled(true); classic.acceptSword(denied);
+        verify(victim, never()).setNoDamageTicks(10);
+        var attempt = new PrePlayerAttackEntityEvent(attacker, victim, true);
+        classic.beforeAttack(attempt); assertFalse(attempt.isCancelled()); classic.acceptSword(attempt);
+        verify(victim, times(1)).setNoDamageTicks(10);
+        var source = mock(DamageSource.class); when(source.getDirectEntity()).thenReturn(attacker);
+        var hit = new EntityDamageByEntityEvent(attacker, victim, EntityDamageEvent.DamageCause.ENTITY_ATTACK, source, 5);
+        classic.guardDamage(hit); assertFalse(hit.isCancelled()); classic.acceptedDamage(hit);
+        when(victim.getLastDamageCause()).thenReturn(hit);
+        var melee = new HitContext(victim.getUniqueId(), attacker.getUniqueId(), attacker.getUniqueId(), HitType.MELEE,
+                CombatantKind.PLAYER, CombatantKind.PLAYER, "ENTITY_ATTACK", true, false, false, 1, false, "IRON_SWORD");
+        when(tracker.context(eq(victim), any(), anyString(), anyBoolean())).thenReturn(melee);
+        var first = knockback(); listener.knockback(first); classic.finishedKnockback(first); assertFalse(first.isCancelled());
+        var extra = knockback(); listener.knockback(extra); assertTrue(extra.isCancelled());
+        assertTrue(densityClick(attacker, victim).isCancelled());
+        assertEquals(ClassicCombat.RodResult.REJECTED, classic.rodImpactResult(rodHook(), attacker, victim, .4));
+        assertEquals(2, classic.applied());
+    }
+    @Test public void cancelledEarlySwordRestoresOnlyItsOwnTimerAndCannotBeReused() {
+        var hand = mock(org.bukkit.inventory.PlayerInventory.class);
+        var sword = weapon(Material.IRON_SWORD);
+        when(attacker.getInventory()).thenReturn(hand);
+        when(hand.getItemInMainHand()).thenReturn(sword);
+        var source = mock(DamageSource.class); when(source.getDirectEntity()).thenReturn(attacker);
+        AtomicInteger remaining = new AtomicInteger();
+        when(victim.getNoDamageTicks()).thenAnswer(call -> remaining.get());
+        doAnswer(call -> { remaining.set(call.getArgument(0)); return null; }).when(victim).setNoDamageTicks(anyInt());
+        for (int i = 0; i < 3; i++) {
+            when(victim.getTicksLived()).thenReturn(100 + i * 20);
+            remaining.set(0);
+            FishHook hook = rodHook(); rodDamage(hook, e -> {});
+            assertEquals(ClassicCombat.RodResult.APPLIED, classic.rodImpactResult(hook, attacker, victim, .4));
+            remaining.set(11);
+            when(victim.getTicksLived()).thenReturn(109 + i * 20);
+            var swing = new PrePlayerAttackEntityEvent(attacker, victim, true);
+            classic.beforeAttack(swing); classic.acceptSword(swing);
+            assertFalse(swing.isCancelled()); assertEquals(10, remaining.get());
+            var damage = new EntityDamageByEntityEvent(attacker, victim, EntityDamageEvent.DamageCause.ENTITY_ATTACK, source, 5);
+            if (i != 0) {
+                classic.guardDamage(damage); assertFalse(damage.isCancelled());
+                var nested = new EntityDamageByEntityEvent(attacker, victim, EntityDamageEvent.DamageCause.ENTITY_ATTACK, source, 5);
+                classic.guardDamage(nested); assertTrue(nested.isCancelled()); classic.acceptedDamage(nested);
+                assertEquals(10, remaining.get());
+            }
+            if (i == 2) remaining.set(30);
+            damage.setCancelled(true); classic.acceptedDamage(damage);
+            assertEquals(i == 2 ? 30 : 11, remaining.get());
+            var replay = new EntityDamageByEntityEvent(attacker, victim, EntityDamageEvent.DamageCause.ENTITY_ATTACK, source, 5);
+            classic.guardDamage(replay); assertTrue(replay.isCancelled());
+        }
+    }
     @Test public void rodThenSwordSequenceHasOneDamagePerAcceptedSwordAndOneVectorPerHit() {
         FishHook hook = rodHook(); rodDamage(hook, event -> {});
         AtomicInteger remaining = new AtomicInteger();
@@ -1029,10 +1141,10 @@ public class ClassicCombatTest {
         order.verify(victim).knockback(anyDouble(), anyDouble(), anyDouble());
         order.verify(hook).setHookedEntity(null); order.verify(hook).setVelocity(new Vector(0, -0.05, 0));
         order.verify(victim).setVelocity(any());
+        order.verify(victim).playHurtAnimation(-90f);
         order.verify(victim).hideEntity(plugin, hook);
         order.verify(hook).setHookedEntity(victim);
         order.verify(hook).setVelocity(new Vector());
-        order.verify(victim).playHurtAnimation(-90f);
         verify(attacker, never()).hideEntity(any(), any());
         verify(victim).setNoDamageTicks(20); verify(victim).setLastDamage(0);
         verify(victim, never()).setNoDamageTicks(0); verify(victim, never()).setHealth(anyDouble());
@@ -1180,6 +1292,7 @@ public class ClassicCombatTest {
                 .withMode(CombatMode.CLASSIC, ClassicSettings.defaults());
         LivingEntity mob = mock(LivingEntity.class);
         bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(mob)).thenReturn(true);
+        when(mob.getScheduler()).thenReturn(mock(EntityScheduler.class));
         when(mob.getUniqueId()).thenReturn(UUID.randomUUID());
         when(mob.getPersistentDataContainer()).thenReturn(mock(PersistentDataContainer.class));
         when(mob.getMaximumNoDamageTicks()).thenReturn(20); when(mob.getTicksLived()).thenReturn(100);
@@ -1208,7 +1321,7 @@ public class ClassicCombatTest {
         assertEquals(ClassicCombat.RodResult.APPLIED, classic.rodImpactResult(hook, attacker, mob, 0.4));
         assertEquals(20, remaining.get()); verify(mob, never()).setNoDamageTicks(0);
     }
-    @Test public void immediateRodSendsBeforeAttachingAndHurtAndProtectsVelocityOnce() {
+    @Test public void immediateRodConfirmsThenFlashesBeforeSendingOneProtectedVelocityAndAttaching() {
         RodVelocity.Transport transport = mock(RodVelocity.Transport.class);
         classic = new ClassicCombat(plugin, () -> settings, store, tracker, RodVelocity.immediate(transport));
         listener = new KnockbackListener(() -> settings, store, tracker, () -> true, classic);
@@ -1228,12 +1341,15 @@ public class ClassicCombatTest {
             return null;
         }).when(manager).callEvent(isA(PlayerVelocityEvent.class));
         assertEquals(ClassicCombat.RodResult.APPLIED, classic.rodImpactResult(hook, attacker, victim, 0.4));
-        var order = inOrder(hook, transport, victim);
+        var order = inOrder(hook, transport, victim, manager);
         order.verify(hook).setVelocity(new Vector(0, -0.05, 0));
+        order.verify(manager).callEvent(isA(PlayerVelocityEvent.class));
+        order.verify(transport).flash(victim, rodSource);
+        order.verify(victim).playHurtAnimation(-90f);
         order.verify(transport).send(victim, actual);
         order.verify(victim).hideEntity(plugin, hook);
         order.verify(hook).setHookedEntity(victim);
-        order.verify(victim).playHurtAnimation(-90f);
+        verify(transport, times(1)).send(any(), any());
         verify(manager, times(1)).callEvent(isA(PlayerVelocityEvent.class));
         var later = new PlayerVelocityEvent(victim, new Vector(0, 1, 0));
         classic.beginVelocity(later); classic.velocity(later);
@@ -1255,6 +1371,7 @@ public class ClassicCombatTest {
         }).when(manager).callEvent(isA(PlayerVelocityEvent.class));
         assertEquals(ClassicCombat.RodResult.REJECTED, classic.rodImpactResult(hook, attacker, victim, 0.4));
         verify(transport).discard(victim, before); verify(transport, never()).send(any(), any());
+        verify(transport, never()).flash(any(), any());
         verify(victim, never()).playHurtAnimation(anyFloat());
         verify(victim, never()).hideEntity(any(), any());
         verify(hook, never()).setHookedEntity(victim);
@@ -1262,7 +1379,7 @@ public class ClassicCombatTest {
         var sword = new PrePlayerAttackEntityEvent(attacker, victim, true); classic.beforeAttack(sword);
         assertFalse(sword.isCancelled());
     }
-    @Test public void modeChangeInsideHookHideCannotAttachOrPlayOldClassicAnimation() {
+    @Test public void modeChangeInsideHookHideCannotAttachOrReplayTheAcceptedAnimation() {
         FishHook hook = rodHook(); rodDamage(hook, event -> {});
         doAnswer(call -> {
             settings = settings.withMode(CombatMode.MODERN, ClassicSettings.defaults());
@@ -1270,9 +1387,12 @@ public class ClassicCombatTest {
         }).when(victim).hideEntity(plugin, hook);
         // The accepted velocity was already delivered before the hide event changed mode.
         assertEquals(ClassicCombat.RodResult.APPLIED, classic.rodImpactResult(hook, attacker, victim, 0.4));
-        verify(victim).showEntity(plugin, hook);
+        var order = inOrder(victim);
+        order.verify(victim).playHurtAnimation(-90f);
+        order.verify(victim).hideEntity(plugin, hook);
+        order.verify(victim).showEntity(plugin, hook);
         verify(hook, never()).setHookedEntity(victim);
-        verify(victim, never()).playHurtAnimation(anyFloat());
+        verify(victim, times(1)).playHurtAnimation(anyFloat());
     }
     @Test public void regionChangeInsideHookHideDoesNotReadForeignVictimOrAttach() {
         FishHook hook = rodHook(); rodDamage(hook, event -> {});

@@ -7,6 +7,8 @@ import java.util.function.Consumer;
 @FunctionalInterface
 public interface MotionWriteProbe {
     Capture motionTarget(UUID recipient);
+    default boolean recordingPositions() { return true; }
+    default void positionReceived(UUID recipient, long nanos) {}
 
     /** Pending direct PvP damage, if recording; the packet may reach Netty before the KB event. */
     default Feedback feedbackTarget(UUID recipient) { return null; }
@@ -15,6 +17,11 @@ public interface MotionWriteProbe {
     @FunctionalInterface
     interface Capture {
         /** Timestamp of submission to the outbound pipeline. Completion is local, never a client ACK. */
-        Consumer<Boolean> submitted(long nanos, double x, double y, double z, boolean bundled);
+        Completion submitted(long nanos, double x, double y, double z, boolean bundled);
+    }
+
+    @FunctionalInterface interface Completion extends Consumer<Boolean> {
+        void completed(boolean success, long nanos);
+        @Override default void accept(Boolean success) { completed(success, System.nanoTime()); }
     }
 }

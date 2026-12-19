@@ -104,27 +104,45 @@ public final class ClientCollisions implements Listener, AutoCloseable {
         private UUID recipient;
         private MotionWriteProbe probe;
         void observe(UUID id, MotionWriteProbe probe) { this.recipient = id; this.probe = probe; }
-        private ChannelPromise observeWrite(Object message, ChannelPromise original) {
-            if (probe == null) return original;
-            try {
-                var capture = probe.motionTarget(recipient);
-                if (capture == null) return original;
-                long submitted = System.nanoTime();
-                var callbacks = new ArrayList<Consumer<Boolean>>();
-                codec.visitMotion(message, selfEntityId, (x, y, z, bundled) -> {
-                    var done = capture.submitted(submitted, x, y, z, bundled);
-                    if (done != null) callbacks.add(done);
-                });
-                if (!callbacks.isEmpty()) {
-                    ChannelPromise tracked = original.unvoid();
-                    tracked.addListener(f -> callbacks.forEach(c -> c.accept(f.isSuccess())));
-                    return tracked;
+        private boolean positionUnavailable;
+        @Override public void channelRead(ChannelHandlerContext context, Object packet) {
+            if (probe != null && !positionUnavailable) {
+                try {
+                    if (probe.recordingPositions() && codec.isPosition(packet))
+                        probe.positionReceived(recipient, System.nanoTime());
+                } catch (RuntimeException unavailable) {
+                    positionUnavailable = true;
+                    warning.accept("Profiler position observer disabled on this connection: " + unavailable);
                 }
+            }
+            context.fireChannelRead(packet);
+        }
+        private MotionWriteProbe.Capture motionTarget() {
+            try {
+                return probe == null ? null : probe.motionTarget(recipient);
+            } catch (RuntimeException unavailable) {
+                probe = null;
+                warning.accept("Profiler motion observer disabled on this connection: " + unavailable);
+                return null;
+            }
+        }
+        private record Observation(Object packet, int self, ChannelPromise tracked, MotionWriteProbe.Capture capture, long submitted) {}
+        private void observeWrite(Observation write) {
+            ChannelPromise tracked = write.tracked;
+            // The connection may have completed inline. Do not bill reflection/recording time to the write.
+            boolean complete = tracked.isDone();
+            long completed = complete ? System.nanoTime() : 0;
+            try {
+                codec.visitMotion(write.packet, write.self, (x, y, z, bundled) -> {
+                    var done = write.capture.submitted(write.submitted, x, y, z, bundled);
+                    if (done == null) return;
+                    if (complete) done.completed(tracked.isSuccess(), completed);
+                    else tracked.addListener(f -> done.completed(f.isSuccess(), System.nanoTime()));
+                });
             } catch (ReflectiveOperationException | RuntimeException unavailable) {
                 probe = null;
                 warning.accept("Profiler motion observer disabled on this connection: " + unavailable);
             }
-            return original;
         }
         private boolean feedbackUnavailable;
         private void observeFeedback(Object packet) {
@@ -174,20 +192,26 @@ public final class ClientCollisions implements Listener, AutoCloseable {
                 return;
             }
             boolean flush = false;
+            List<Observation> observations = null;
             for (int index = 0; index < output.size(); index++) {
                 Object packet = output.get(index);
                 ChannelPromise next = index == output.size() - 1 ? promise : context.voidPromise();
                 if (current.timelyVelocity() && codec.requiresVelocityFlush(packet, selfEntityId)) {
                     flush = true;
-                    next = observeWrite(packet, next);
+                    var capture = motionTarget();
+                    if (capture != null) {
+                        next = next.unvoid();
+                        if (observations == null) observations = new ArrayList<>(1);
+                        observations.add(new Observation(packet, selfEntityId, next, capture, System.nanoTime()));
+                    }
                 }
                 if (current.timelyVelocity()) observeFeedback(packet);
                 context.write(packet, next);
             }
-            // Flush only after the complete transformed packet/bundle is written. TCP keeps
-            // ordering and retries; replaying an old velocity would create a second impulse.
-            // No waiting for ACKs, no extra packets, no player/world access on this thread.
+            // Keep the entire transformed output in one flush, with or without a recording.
+            // Decode only after handing it to Netty; a profiler failure must not delay delivery.
             if (flush) context.flush();
+            if (observations != null) for (var write : observations) observeWrite(write);
         }
     }
 }

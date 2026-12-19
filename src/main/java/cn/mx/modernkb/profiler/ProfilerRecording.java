@@ -23,6 +23,20 @@ public final class ProfilerRecording {
         private boolean finished;
         private List<Map<String,Object>> trajectory, packets;
         private int skippedPackets;
+        private List<Double> arrivals;
+        private boolean traceEnded;
+
+        // Network observations never wait for the session-wide lock held by region callbacks.
+        synchronized void position(double elapsedMs) {
+            if (owner.sealed || traceEnded || elapsedMs < 0) return;
+            if (arrivals == null) arrivals = new ArrayList<>(8);
+            if (arrivals.size() < 24) arrivals.add(elapsedMs);
+        }
+
+        private synchronized void finishPositions() {
+            traceEnded = true;
+            if (arrivals != null) fields.put("positionArrivalsMs", arrivals);
+        }
 
         private Ticket(ProfilerRecording owner, int id, long timeMs, Map<String, Object> fields) {
             this.owner = owner;
@@ -33,6 +47,11 @@ public final class ProfilerRecording {
 
         public int id() { return id; }
         public long timeMs() { return timeMs; }
+
+        cn.mx.modernkb.compat.MotionWriteProbe.Completion submitPacket(long start, long now,
+                double x, double y, double z, boolean bundled) {
+            return owner.submitPacket(this, start, now, x, y, z, bundled);
+        }
     }
 
     private final String id;
@@ -47,12 +66,14 @@ public final class ProfilerRecording {
     private List<Ticket> samples = new ArrayList<>();
     private List<Map<String, Object>> configurations = new ArrayList<>();
     private final IdentityHashMap<Settings, Integer> configurationIds = new IdentityHashMap<>();
+    private record Melee(int id, int tick, int config) {}
+    private final Map<String, Melee> lastMelee = new java.util.HashMap<>();
     private long observed;
     private long omitted;
     private long omittedConfigurations;
     private int size;
     private int completedCount;
-    private boolean sealed;
+    private volatile boolean sealed;
     private String stoppedAt;
     private long stoppedNanos;
     private CompletableFuture<Map<String, Object>> stoppedFuture;
@@ -139,10 +160,30 @@ public final class ProfilerRecording {
     public synchronized void finish(Ticket ticket, Map<String, Object> fields) {
         if (accepts(ticket) && !ticket.finished) {
             ticket.fields.putAll(fields(fields));
+            recordInterval(ticket);
             ticket.finished = true;
             completedCount++;
         }
     }
+
+    private void recordInterval(Ticket t) {
+        var row = t.fields;
+        if (!Boolean.FALSE.equals(row.get("cancelled")) || !(row.get("victimId") instanceof String id)) return;
+        if (!Boolean.TRUE.equals(row.get("processed")) || !"classic-vector".equals(row.get("fallback"))
+                || !"melee".equals(row.get("type")) || !(row.get("victimTick") instanceof Integer tick)
+                || !(row.get("configuration") instanceof Integer config) || config < 1) {
+            lastMelee.remove(id);
+            return;
+        }
+        Melee previous = lastMelee.put(id, new Melee(t.id, tick, config));
+        if (previous == null || previous.config != config) return;
+        long interval = Integer.toUnsignedLong(tick - previous.tick);
+        if (interval > Integer.MAX_VALUE) return; // Entity age reset, not wrap-around.
+        row.put("previousMeleeId", previous.id);
+        row.put("meleeIntervalTicks", interval);
+    }
+
+    synchronized void forgetInterval(String id) { lastMelee.remove(id); }
 
     public synchronized void velocity(Ticket ticket, Map<String, Object> fields) {
         if (accepts(ticket)) ticket.fields.putAll(fields(fields));
@@ -160,32 +201,33 @@ public final class ProfilerRecording {
         if (player) { t.packets = new ArrayList<>(); t.fields.put("motionPackets", t.packets); }
     }
 
-    synchronized void point(Ticket t, int age, double dx, double dy, double dz) {
+    synchronized void point(Ticket t, int age, double dx, double dy, double dz, double elapsedMs) {
         if (!accepts(t) || t.trajectory == null || age < 1 || age > 6 || !"observing".equals(t.fields.get("traceStatus"))) return;
         var points = t.trajectory;
         if (!points.isEmpty() && (int) points.getLast().get("tick") >= age) return;
-        points.add(Map.of("tick", age, "dx", dx, "dy", dy, "dz", dz));
+        points.add(Map.of("tick", age, "dx", dx, "dy", dy, "dz", dz, "elapsedMs", elapsedMs));
     }
 
     synchronized void endTrace(Ticket t, String reason, int age) {
         if (!accepts(t) || t.trajectory == null || !"observing".equals(t.fields.get("traceStatus"))) return;
         if (reason.equals("complete") && t.trajectory.size() != 6) reason = "sampling-gap";
+        t.finishPositions();
         t.fields.put("traceStatus", reason);
         if (t.fields.get("movement") == null)
             t.fields.put("movement", Map.of("interrupted", true, "ticks", age, "reason", reason));
     }
 
-    synchronized java.util.function.Consumer<Boolean> submitPacket(Ticket t, long start, long now,
+    synchronized cn.mx.modernkb.compat.MotionWriteProbe.Completion submitPacket(Ticket t, long start, long now,
             double x, double y, double z, boolean bundled) {
         if (!accepts(t) || t.packets == null || !"observing".equals(t.fields.get("traceStatus"))) return null;
         if (t.packets.size() >= 8) { t.fields.put("omittedMotionPackets", ++t.skippedPackets); return null; }
         Map<String,Object> packet = new LinkedHashMap<>();
         packet.put("delayMs", (now - start) / 1_000_000.0); packet.put("vector", List.of(x, y, z));
         packet.put("bundled", bundled); packet.put("status", "pending"); t.packets.add(packet);
-        return ok -> { synchronized (this) {
+        return (ok, completed) -> { synchronized (this) {
             if (!accepts(t)) return;
             packet.put("status", ok ? "written" : "failed");
-            packet.put("completedMs", (System.nanoTime() - start) / 1_000_000.0);
+            packet.put("completedMs", (completed - start) / 1_000_000.0);
         } };
     }
 
@@ -216,6 +258,7 @@ public final class ProfilerRecording {
                 samples = List.of();
                 configurations = List.of();
                 configurationIds.clear();
+                lastMelee.clear();
             } else result = stoppedFuture;
         }
         if (detached != null) {
@@ -236,6 +279,7 @@ public final class ProfilerRecording {
                                       Map<String, Object> counters) {
         List<Map<String, Object>> complete = new ArrayList<>(data.completedCount());
         for (Ticket sample : data.samples()) if (sample.finished) {
+            sample.finishPositions();
             sample.fields.replace("traceStatus", "observing", "session-ended");
             complete.add(sample.fields);
         }

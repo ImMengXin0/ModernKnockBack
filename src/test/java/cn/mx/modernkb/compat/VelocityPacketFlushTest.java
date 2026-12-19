@@ -85,7 +85,9 @@ public class VelocityPacketFlushTest {
             var results = new java.util.ArrayList<Boolean>(); var bundled = new java.util.ArrayList<Boolean>();
             var id = java.util.UUID.randomUUID();
             f.overlay.observe(id, recipient -> { assertEquals(id, recipient); return (time,x,y,z,b) -> {
-                assertEquals(SELF.x,x,0); assertEquals(SELF.y,y,0); assertEquals(SELF.z,z,0); bundled.add(b); return results::add;
+                assertEquals(SELF.x,x,0); assertEquals(SELF.y,y,0); assertEquals(SELF.z,z,0); bundled.add(b);
+                assertTrue("profiler must not hold the velocity flush", f.flushes.get() > 0);
+                return (success, finished) -> { assertTrue(finished >= time); results.add(success); };
             }; });
             var other = new Motion(43, 1, 2, 3);
             var batch = new Bundle(List.of(other,new Bundle(List.of(SELF))));
@@ -95,6 +97,38 @@ public class VelocityPacketFlushTest {
             });
             f.channel.write(SELF);
             assertEquals(List.of(true,false),bundled); assertEquals(List.of(true,false),results);
+        }
+    }
+    @Test public void profilerCannotSplitATransformedWriteOrLeaveItsTailWaiting() throws Exception {
+        for (boolean recording : new boolean[]{false, true}) try (var f = new Fixture(true, true)) {
+            Object message = new Object(), tail = new Object();
+            doReturn(List.of(SELF, tail)).when(f.codec).transform(eq(message), any(), anyBoolean(), anyInt(), anyBoolean());
+            var observations = new AtomicInteger();
+            if (recording) f.overlay.observe(java.util.UUID.randomUUID(), recipient -> (time,x,y,z,b) -> {
+                assertEquals(1, f.flushes.get());
+                return (ok, finished) -> { assertTrue(ok); observations.incrementAndGet(); };
+            });
+            assertTrue(f.channel.write(message).isSuccess());
+            assertEquals(1, f.flushes.get());
+            assertSame(SELF, f.channel.readOutbound()); assertSame(tail, f.channel.readOutbound());
+            assertNull(f.channel.readOutbound()); assertEquals(recording ? 1 : 0, observations.get());
+        }
+    }
+    @Test public void positionTimingIsReadOnlyAndIgnoresOtherMessages() throws Exception {
+        try (var f = new Fixture(true, true)) {
+            Object pos = new Object(), look = new Object();
+            when(f.codec.isPosition(pos)).thenReturn(true);
+            var id = java.util.UUID.randomUUID();
+            var probe = mock(MotionWriteProbe.class); f.overlay.observe(id, probe);
+            assertTrue(f.channel.writeInbound(pos));
+            assertSame(pos, f.channel.readInbound());
+            verify(f.codec, never()).isPosition(any());
+            when(probe.recordingPositions()).thenReturn(true);
+            assertTrue(f.channel.writeInbound(look, pos));
+            assertSame(look, f.channel.readInbound()); assertSame(pos, f.channel.readInbound());
+            verify(probe).positionReceived(eq(id), anyLong());
+            verify(probe, times(3)).recordingPositions();
+            verifyNoMoreInteractions(probe);
         }
     }
     @Test public void disabledOrExcludedPlayersResumeCoreBatching() throws Exception {

@@ -57,6 +57,7 @@ public final class ClassicDefence implements Listener {
         var target = event.getAttacked();
         if (!rule.limitReach() || !event.willAttack() || !active(player, config) || !CombatTracker.owns(target)
                 || config.modernItem(CombatItems.held(player))) return;
+        if (target instanceof Player other && players.get(other.getUniqueId()).excluded()) return;
         double max = player.getGameMode() == GameMode.CREATIVE ? rule.creativeReach() : rule.survivalReach();
         // Only tighten an existing server-authorised attack, never manufacture a new hit.
         if (!inRange(player.getEyeLocation(), target.getBoundingBox(), max, rule.hitboxMargin())) event.setCancelled(true);

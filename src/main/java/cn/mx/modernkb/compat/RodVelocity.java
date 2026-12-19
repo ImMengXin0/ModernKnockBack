@@ -4,14 +4,41 @@ import cn.mx.modernkb.combat.CombatTracker;
 import java.lang.reflect.*;
 import java.util.function.BooleanSupplier;
 import org.bukkit.Bukkit;
+import org.bukkit.SoundCategory;
+import org.bukkit.damage.DamageSource;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerVelocityEvent;
 import org.bukkit.util.Vector;
 
-/** Flush one accepted rod velocity on the victim region, before sending the hurt animation. */
+/** Commit zero-hit feedback and one velocity only after all velocity listeners have accepted the contact. */
 @FunctionalInterface
 public interface RodVelocity {
     boolean deliver(Player player, Vector before, BooleanSupplier current);
+
+    default boolean deliver(Player player, Vector before, BooleanSupplier current, DamageSource feedback) {
+        if (!deliver(player, before, current)) return false;
+        if (feedback != null && current.getAsBoolean()) hurt(player, false);
+        return true;
+    }
+
+    private static void hurt(Player player, boolean flashed) {
+        player.playHurtAnimation(-90f); // CraftBukkit adds 90: the victim sees fixed yaw 0.
+        var sound = player.getHurtSound();
+        if (sound == null) return;
+        if (!flashed) {
+            // Without a damage packet even the victim needs the explicit sound.
+            player.getWorld().playSound(player, sound, SoundCategory.PLAYERS, 1, 1);
+            return;
+        }
+        // Only the local player hears their own damage packet. Mirror a normal player hit for
+        // nearby observers, without broadcasting a second sound back to the victim.
+        var origin = player.getLocation();
+        for (Player viewer : player.getTrackedBy()) {
+            if (viewer == player || !CombatTracker.owns(viewer) || viewer.getWorld() != origin.getWorld()
+                    || viewer.getLocation().distanceSquared(origin) > 16 * 16) continue;
+            viewer.playSound(origin, sound, SoundCategory.PLAYERS, 1, 1);
+        }
+    }
 
     /** Compatibility for callers that use ClassicCombat independently of the plugin bootstrap. */
     static RodVelocity deferred() {
@@ -23,25 +50,46 @@ public interface RodVelocity {
     }
 
     interface Transport {
+        default boolean flash(Player player, DamageSource source) { return false; }
         void send(Player player, Vector velocity);
         void discard(Player player, Vector before);
     }
 
     static RodVelocity immediate(Transport transport) {
-        return (player, before, current) -> {
-            if (!CombatTracker.owns(player) || !current.getAsBoolean()) return false;
-            var event = new PlayerVelocityEvent(player, player.getVelocity().clone());
-            Bukkit.getPluginManager().callEvent(event);
-            // A nested hit or mode change owns its new velocity. Never overwrite or clear it.
-            if (!current.getAsBoolean()) return false;
-            if (event.isCancelled()) {
-                transport.discard(player, before);
-                return false;
+        return new RodVelocity() {
+            @Override public boolean deliver(Player player, Vector before, BooleanSupplier current) {
+                return deliver(player, before, current, null);
             }
-            event.getVelocity().checkFinite();
-            transport.send(player, event.getVelocity());
-            return true;
+            @Override public boolean deliver(Player player, Vector before, BooleanSupplier current, DamageSource feedback) {
+                if (!CombatTracker.owns(player) || !current.getAsBoolean()) return false;
+                var event = new PlayerVelocityEvent(player, player.getVelocity().clone());
+                Bukkit.getPluginManager().callEvent(event);
+                // A nested hit or mode change owns its new velocity. Never overwrite or clear it.
+                if (!current.getAsBoolean()) return false;
+                if (event.isCancelled()) {
+                    transport.discard(player, before);
+                    return false;
+                }
+                event.getVelocity().checkFinite();
+                if (feedback != null) {
+                    hurt(player, transport.flash(player, feedback));
+                    if (!current.getAsBoolean()) return false;
+                }
+                transport.send(player, event.getVelocity());
+                return true;
+            }
         };
+    }
+
+    /** Optional across core mappings. A missing cosmetic packet must never disable combat. */
+    record Flash(Method source, Constructor<?> packet) {
+        static Flash resolve(Class<?> entity) {
+            try {
+                Method source = Class.forName("org.bukkit.craftbukkit.damage.CraftDamageSource").getMethod("getHandle");
+                return new Flash(source, Class.forName("net.minecraft.network.protocol.game.ClientboundDamageEventPacket")
+                        .getConstructor(entity, source.getReturnType()));
+            } catch (ReflectiveOperationException | LinkageError unavailable) { return null; }
+        }
     }
 
     /** Resolve the tracker and the version-specific dirty flag at enable. */
@@ -57,15 +105,26 @@ public interface RodVelocity {
         Field dirty = ServerSymbols.velocityDirty(entity);
         Constructor<?> motion = Class.forName("net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket")
                 .getConstructor(entity);
+        Flash flash = Flash.resolve(entity);
         return immediate(new Transport() {
+            private void publish(Object nativePlayer, Object message) throws ReflectiveOperationException {
+                Object tracking = tracked.invoke(nativePlayer);
+                if (tracking != null) broadcast.invoke(tracking, message);
+                else send.invoke(connection.get(nativePlayer), message);
+            }
+            @Override public boolean flash(Player target, DamageSource source) {
+                if (flash == null || !flash.source.getDeclaringClass().isInstance(source)) return false;
+                try {
+                    Object victim = handle.invoke(target);
+                    publish(victim, flash.packet.newInstance(victim, flash.source.invoke(source)));
+                    return true;
+                } catch (ReflectiveOperationException unavailable) { return false; }
+            }
             @Override public void send(Player target, Vector velocity) {
                 try {
                     Object nativePlayer = handle.invoke(target);
                     target.setVelocity(velocity);
-                    Object message = motion.newInstance(nativePlayer);
-                    Object tracking = tracked.invoke(nativePlayer);
-                    if (tracking != null) broadcast.invoke(tracking, message);
-                    else send.invoke(connection.get(nativePlayer), message);
+                    publish(nativePlayer, motion.newInstance(nativePlayer));
                     // The tracker must not send this impulse again on its next tick.
                     dirty.setBoolean(nativePlayer, false);
                 } catch (ReflectiveOperationException ex) { throw new IllegalStateException("Cannot flush classic rod velocity", ex); }

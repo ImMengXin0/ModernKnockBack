@@ -86,9 +86,9 @@ public final class GuiParameterCatalog {
             bool("rod.enabled", "启用鱼竿控制", "关闭后鱼竿轨迹和Classic鱼竿KB恢复原版处理。", p -> p.rod().enabled()),
             integer("rod.cast-interval-ticks", "出杆间隔", "两次投出鱼钩之间的最小间隔，20 tick约1秒。", 0, 1200, p -> p.rod().castTicks()),
             integer("rod.recast-delay-ticks", "收杆后间隔", "收回鱼钩后到下一次出杆的间隔。", 0, 1200, p -> p.rod().recastTicks()),
-            number("rod.horizontal-speed-multiplier", "鱼钩水平速度", "鱼钩投出时水平方向速度倍率，1.0为原版。", 0, 4, .05, p -> p.rod().horizontalSpeed()),
-            number("rod.vertical-speed-multiplier", "鱼钩垂直速度", "鱼钩投出时垂直方向速度倍率，1.0为原版。", 0, 4, .05, p -> p.rod().verticalSpeed()),
-            number("rod.gravity-multiplier", "鱼钩下落速度", "鱼钩飞行中的重力倍率，1.0为原版。", 1, 4, .1, p -> p.rod().gravityMultiplier()),
+            number("rod.horizontal-speed-multiplier", "鱼钩水平速度", "1.0保留所选弹道的水平初速，旧版平抛约1.5格/tick。", 0, 4, .05, p -> p.rod().horizontalSpeed()),
+            number("rod.vertical-speed-multiplier", "鱼钩垂直速度", "1.0保留所选弹道的垂直初速，不改变重力。", 0, 4, .05, p -> p.rod().verticalSpeed()),
+            number("rod.gravity-multiplier", "鱼钩下落速度", "1.0保留所选弹道的重力，越大下落越快。", 1, 4, .1, p -> p.rod().gravityMultiplier()),
             number("rod.max-distance", "最大距离", "鱼钩从抛出位置起允许的最大飞行距离；0不额外限制。", 0, 32, .5, p -> p.rod().maxDistance()),
             integer("rod.max-lifetime-ticks", "最大飞行时间", "飞行寿命上限tick；0不额外限制。", 0, 12000, p -> p.rod().lifetimeTicks()),
             number("rod.impact-strength", "鱼竿命中强度", "鱼竿命中KB强度；Classic下0.4为完整向量。", 0, 2, .05, p -> p.rod().impactStrength()));

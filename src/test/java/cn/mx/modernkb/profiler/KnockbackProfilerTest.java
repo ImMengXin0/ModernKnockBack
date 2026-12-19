@@ -19,6 +19,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerVelocityEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.util.Vector;
@@ -91,6 +93,13 @@ public class KnockbackProfilerTest {
         return java.nio.file.Files.readString(file);
     }
 
+    @Test public void positionObserverOnlyRunsWhileRecording() throws Exception {
+        assertFalse(profiler.recordingPositions());
+        open();
+        assertTrue(profiler.recordingPositions());
+        export();
+        assertFalse(profiler.recordingPositions());
+    }
     @Test public void disabledProfilerDoesNotReadEntityOrVectors() {
         EntityKnockbackEvent event = mock(EntityKnockbackEvent.class);
         PlayerVelocityEvent velocity = mock(PlayerVelocityEvent.class);
@@ -129,14 +138,61 @@ public class KnockbackProfilerTest {
         verify(attacker, never()).getPing(); verify(attacker, never()).getName(); verify(attacker, never()).getUniqueId();
         assertTrue(export().contains("\"attackerPing\":-1"));
     }
+    @Test public void preparesOwnedConnectionsBeforeCombatAndRefreshesOnRejoin() throws Exception {
+        when(victim.getProtocolVersion()).thenReturn(774, 778);
+        when(attacker.getProtocolVersion()).thenReturn(775);
+        bukkit.when(Bukkit::getOnlinePlayers).thenReturn(List.of(victim, attacker));
+        bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(attacker)).thenReturn(false);
+        open();
+        verify(victim).getProtocolVersion();
+        verify(attacker, never()).getProtocolVersion();
+        verifyNoInteractions(scheduler, tracker);
+        assertNull(profiler.motionTarget(victim.getUniqueId()));
+
+        bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(attacker)).thenReturn(true);
+        PlayerJoinEvent join = mock(PlayerJoinEvent.class);
+        when(join.getPlayer()).thenReturn(attacker);
+        profiler.join(join);
+        verify(attacker).getProtocolVersion();
+        directKb();
+        PlayerQuitEvent quit = mock(PlayerQuitEvent.class);
+        when(quit.getPlayer()).thenReturn(victim);
+        profiler.quit(quit);
+        when(join.getPlayer()).thenReturn(victim);
+        profiler.join(join);
+        directKb();
+        verify(victim, times(2)).getProtocolVersion();
+        verify(attacker).getProtocolVersion();
+        var rows = reportJson(export());
+        assertEquals(2, rows.size());
+        assertEquals(1, rows.get(0).getAsJsonObject().get("id").getAsInt());
+        assertEquals(774, rows.get(0).getAsJsonObject().get("victimProtocol").getAsInt());
+        assertEquals(778, rows.get(1).getAsJsonObject().get("victimProtocol").getAsInt());
+    }
+    @Test public void protocolDetectionPrefersViaAndRefreshesWhenTheSamePlayerReconnects() {
+        when(victim.getProtocolVersion()).thenReturn(774);
+        var via = new java.util.concurrent.atomic.AtomicInteger(778);
+        var protocols = new ClientProtocols(id -> via.get());
+        Map<String, Object> row = new HashMap<>();
+        protocols.record(row, "victim", victim);
+        assertEquals(778, row.get("victimProtocol")); assertEquals("ViaVersion", row.get("victimProtocolSource"));
+        verify(victim, never()).getProtocolVersion();
+        protocols.forget(victim.getUniqueId()); via.set(-1);
+        protocols.record(row, "victim", victim);
+        assertEquals(774, row.get("victimProtocol")); assertEquals("Paper", row.get("victimProtocolSource"));
+    }
     @Test public void scopedRodCanObserveOwnedShootersPingWithoutNativeSource() throws Exception {
+        when(victim.getProtocolVersion()).thenReturn(774); when(attacker.getProtocolVersion()).thenReturn(778);
         open(); var event = event(); profiler.begin(event);
         UUID attackerId = attacker.getUniqueId();
         bukkit.when(() -> Bukkit.getPlayer(attackerId)).thenReturn(attacker);
         HitContext context = new HitContext(victim.getUniqueId(), attacker.getUniqueId(), UUID.randomUUID(),
                 HitType.FISHING_ROD, CombatantKind.PLAYER, CombatantKind.PLAYER, "UNKNOWN", true, false, false, 1, false, "FISHING_ROD");
         profiler.context(event, context, settings, settings, "fishing_rod"); profiler.finish(event);
-        assertTrue(export().contains("\"attackerPing\":40"));
+        String report = export();
+        assertTrue(report.contains("\"attackerPing\":40"));
+        assertTrue(report.contains("\"victimProtocol\":774"));
+        assertTrue(report.contains("\"attackerProtocol\":778"));
     }
     @Test public void scopedUnownedAttackerKeepsUnknownPingWithoutRead() throws Exception {
         open(); var event = event(); profiler.begin(event);
@@ -215,6 +271,24 @@ public class KnockbackProfilerTest {
         String html = export(); assertTrue(html.contains("\"interrupted\":false")); assertTrue(html.contains("\"ticks\":3"));
         assertTrue(html.contains("\"dy\":0.5"));
     }
+    @Test public void countsOnlyAcceptedMeleeTicksAndBreaksContinuityOnTeleport() throws Exception {
+        open();
+        var context = new HitContext(victim.getUniqueId(), attacker.getUniqueId(), null, HitType.MELEE,
+                CombatantKind.PLAYER, CombatantKind.PLAYER, "ENTITY_ATTACK", true, true, false, 1, false);
+        for (int tick : new int[]{100,101,110,120}) {
+            if (tick == 120) profiler.teleport(new PlayerTeleportEvent(victim,victim.getLocation(),victim.getLocation()));
+            when(victim.getTicksLived()).thenReturn(tick);
+            var hit = event(); profiler.begin(hit); profiler.context(hit,context,settings,settings,"player");
+            profiler.calculation(hit, hit.getKnockback(), false, "classic-vector");
+            profiler.applied(hit, hit.getKnockback()); hit.setCancelled(tick == 101); profiler.finish(hit);
+        }
+        var rows = reportJson(export());
+        var next = rows.get(2).getAsJsonObject();
+        assertEquals(110, next.get("victimTick").getAsInt());
+        assertEquals(1, next.get("previousMeleeId").getAsInt());
+        assertEquals(10, next.get("meleeIntervalTicks").getAsInt());
+        assertFalse(rows.get(3).getAsJsonObject().has("meleeIntervalTicks"));
+    }
     @Test public void trajectoryUsesActualEntityAgesAndLateWriteCompletionStaysOnOriginalHit() throws Exception {
         var jobs = new ArrayDeque<Consumer<?>>();
         var scheduled = mock(ScheduledTask.class);
@@ -223,6 +297,8 @@ public class KnockbackProfilerTest {
         UUID id = victim.getUniqueId(); assertNull(profiler.motionTarget(attacker.getUniqueId()));
         var capture = profiler.motionTarget(id);
         var done = capture.submitted(System.nanoTime(), .7, .4, 0, true);
+        profiler.positionReceived(attacker.getUniqueId(), System.nanoTime());
+        profiler.positionReceived(id, System.nanoTime());
         Location origin = victim.getLocation();
         for (int tick : new int[]{0,1,2,3,4,5,6}) {
             when(victim.getTicksLived()).thenReturn(100+tick);
@@ -230,18 +306,22 @@ public class KnockbackProfilerTest {
             jobs.remove().accept(null);
         }
         assertTrue(jobs.isEmpty()); assertNull(profiler.motionTarget(id));
+        profiler.positionReceived(id, System.nanoTime());
         var second = event(); profiler.begin(second); profiler.finish(second);
         assertNull(capture.submitted(System.nanoTime(),1,2,3,false));
         done.accept(true);
         var json = reportJson(export());
         var hit = json.get(0).getAsJsonObject(); var points = hit.getAsJsonArray("trajectory");
         assertEquals(6,points.size()); assertEquals("complete",hit.get("traceStatus").getAsString());
+        assertEquals(1, hit.getAsJsonArray("positionArrivalsMs").size());
+        assertTrue(points.get(0).getAsJsonObject().get("elapsedMs").getAsDouble() >= hit.getAsJsonArray("positionArrivalsMs").get(0).getAsDouble());
         assertEquals(0,points.get(1).getAsJsonObject().get("dx").getAsDouble(),0);
         assertEquals(.7,points.get(2).getAsJsonObject().get("dx").getAsDouble(),1e-8);
         assertEquals(2,hit.getAsJsonObject("movement").get("ticks").getAsInt());
         var packet = hit.getAsJsonArray("motionPackets").get(0).getAsJsonObject();
         assertEquals("written",packet.get("status").getAsString()); assertTrue(packet.get("bundled").getAsBoolean());
         var unfinished = json.get(1).getAsJsonObject(); assertEquals(0,unfinished.getAsJsonArray("motionPackets").size());
+        assertFalse(unfinished.has("positionArrivalsMs"));
         assertEquals("session-ended",unfinished.get("traceStatus").getAsString());
     }
     private static com.google.gson.JsonArray reportJson(String html) {

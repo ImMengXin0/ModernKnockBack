@@ -6,7 +6,7 @@ api-version: '1.21.11'
 folia-supported: true
 description: Switchable classic and modern combat knockback profiles for Paper, Leaf, ASPaper and Folia.
 authors: [ImMengXin]
-softdepend: [KnockbackSync, Citizens]
+softdepend: [KnockbackSync, Citizens, ViaVersion, OldCombatMechanics]
 commands:
   kbtest:
     description: 切换战斗模式、重载配置或采集 KB 分析报告

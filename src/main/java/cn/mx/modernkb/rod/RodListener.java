@@ -2,6 +2,8 @@ package cn.mx.modernkb.rod;
 
 import cn.mx.modernkb.combat.CombatTracker;
 import cn.mx.modernkb.combat.ClassicCombat;
+import cn.mx.modernkb.combat.ClassicRodFlight;
+import cn.mx.modernkb.compat.ThrowableMotion;
 import cn.mx.modernkb.api.HitType;
 import cn.mx.modernkb.config.*;
 import cn.mx.modernkb.compat.RodCollision;
@@ -22,8 +24,8 @@ public final class RodListener implements Listener {
     // FishingHook.tick in 1.21.11 subtracts 0.03 from Y before native movement and drag.
     private static final double NATIVE_GRAVITY = 0.03;
     private record Times(Integer cast, Integer reel) {}
-    private record Flight(Location origin, int born) {
-        static final Flight PENDING = new Flight(null, 0); // Before the first scheduled flight tick.
+    private record Flight(Location origin, int born, ClassicRodFlight legacy) {
+        static final Flight PENDING = new Flight(null, 0, null); // Before the first scheduled flight tick.
         boolean expired(FishHook hook, KnockbackProfile.Rod rod) {
             if (origin == null) return false;
             if (rod.lifetimeTicks() > 0 && Integer.toUnsignedLong(hook.getTicksLived() - born) >= rod.lifetimeTicks()) return true;
@@ -38,6 +40,8 @@ public final class RodListener implements Listener {
     private final CombatTracker tracker;
     private final ClassicCombat classic;
     private final RodCollision collision;
+    private final ThrowableMotion motion;
+    private final RodHistory history = new RodHistory();
     private final Map<UUID, Times> times = new ConcurrentHashMap<>();
     private final Set<ScheduledTask> tasks = ConcurrentHashMap.newKeySet();
     private final Map<FishHook, Flight> hooks = new ConcurrentHashMap<>();
@@ -50,6 +54,11 @@ public final class RodListener implements Listener {
     }
     public RodListener(Plugin plugin, Supplier<Settings> settings, PlayerStore players, CombatTracker tracker,
                        ClassicCombat classic, RodCollision collision) {
+        this(plugin, settings, players, tracker, classic, collision, null);
+    }
+    public RodListener(Plugin plugin, Supplier<Settings> settings, PlayerStore players, CombatTracker tracker,
+                       ClassicCombat classic, RodCollision collision, ThrowableMotion motion) {
+        this.motion = motion;
         this.plugin = plugin; this.settings = settings; this.players = players; this.tracker = tracker;
         this.classic = classic; this.collision = collision;
     }
@@ -85,7 +94,7 @@ public final class RodListener implements Listener {
         if (!settings.get().affectOthers() && kind != cn.mx.modernkb.api.CombatantKind.PLAYER && kind != cn.mx.modernkb.api.CombatantKind.BOT) return;
         if (settings.get().classicEnabled()) {
             if (classic == null) return;
-            // ClassicCombat completes velocity delivery before the cosmetic hurt effects.
+            // One accepted Classic contact owns both feedback and velocity delivery.
             classic.rodImpactResult(hook, player, victim, rod.impactStrength());
             return;
         }
@@ -155,12 +164,17 @@ public final class RodListener implements Listener {
                     && rod.gravityMultiplier() == 1 && rod.maxDistance() == 0 && rod.lifetimeTicks() == 0) return;
             // The hook is not yet valid/spawned here. Ownership, not validity, allows safe launch tuning.
             boolean launched = CombatTracker.owns(hook);
-            if (launched) launch(hook, rod);
+            if (launched) {
+                ClassicRodFlight legacy = snapshot.classicEnabled() && motion != null && snapshot.classic().rodTuning().legacyFlight()
+                        ? ClassicRodFlight.launch(hook, player, rod, motion) : null;
+                if (legacy == null) launch(hook, rod);
+                else hooks.put(hook, new Flight(null, 0, legacy));
+            }
             hook.getScheduler().run(plugin, task -> {
                 if (hook.isValid() && plugin.isEnabled() && settings.get() != snapshot) removeOwnedHook(hook);
                 else if (!event.isCancelled() && hook.isValid() && plugin.isEnabled() && snapshot.enabled()) {
                     if (!launched) launch(hook, rod);
-                    accelerateFall(hook, rod);
+                    prepare(hook, rod, hooks.get(hook));
                     sweep(hook, snapshot);
                     if (!hook.isValid()) return;
                     start(hook, rod, snapshot);
@@ -184,7 +198,9 @@ public final class RodListener implements Listener {
     }
     private void start(FishHook hook, KnockbackProfile.Rod rod, Settings snapshot) {
         if (!snapshot.classicEnabled() && rod.gravityMultiplier() == 1 && rod.maxDistance() == 0 && rod.lifetimeTicks() == 0) return;
-        var flight = new Flight(hook.getLocation(), hook.getTicksLived());
+        Flight initial = hooks.get(hook);
+        if (initial == null) return;
+        var flight = new Flight(hook.getLocation(), hook.getTicksLived(), initial.legacy);
         hooks.replace(hook, flight);
         ScheduledTask[] holder = new ScheduledTask[1];
         ScheduledTask task = hook.getScheduler().runAtFixedRate(plugin, scheduled -> {
@@ -192,12 +208,17 @@ public final class RodListener implements Listener {
                 scheduled.cancel(); tasks.remove(scheduled); hooks.remove(hook); return;
             }
             if (flight.expired(hook, rod)) { removeOwnedHook(hook); scheduled.cancel(); tasks.remove(scheduled); return; }
-            accelerateFall(hook, rod);
+            prepare(hook, rod, flight);
             sweep(hook, snapshot);
             if (!hook.isValid()) { scheduled.cancel(); tasks.remove(scheduled); hooks.remove(hook); }
         }, () -> { if (holder[0] != null) tasks.remove(holder[0]); hooks.remove(hook); }, 1, 1);
         holder[0] = task;
         if (task != null && !task.isCancelled()) tasks.add(task);
+    }
+    private void prepare(FishHook hook, KnockbackProfile.Rod rod, Flight flight) {
+        if (flight != null && flight.legacy != null) {
+            if (!ClassicRodContact.spent(hook)) flight.legacy.prepare(hook);
+        } else accelerateFall(hook, rod);
     }
     private void accelerateFall(FishHook hook, KnockbackProfile.Rod rod) {
         if (rod.gravityMultiplier() == 1 || !CombatTracker.owns(hook) || !hook.isValid() || !hook.hasGravity()
@@ -222,7 +243,10 @@ public final class RodListener implements Listener {
         if (hook == null || !CombatTracker.owns(hook) || !hook.isValid() || hook.getShooter() != player) return;
         Flight flight = hooks.get(hook);
         var rod = config(player);
-        if (flight != null && rod != null && !flight.expired(hook, rod)) sweep(hook, snapshot);
+        if (flight != null && rod != null && !flight.expired(hook, rod)) {
+            if (flight.legacy != null) prepare(hook, rod, flight);
+            sweep(hook, snapshot);
+        }
     }
     private static boolean isRod(ItemStack item) { return item != null && item.getType() == Material.FISHING_ROD; }
     private void sweep(FishHook hook, Settings snapshot) {
@@ -233,7 +257,15 @@ public final class RodListener implements Listener {
                 || !(hook.getShooter() instanceof Player player) || !CombatTracker.owns(player)) return;
         var rod = config(player);
         if (rod == null || rod.impactStrength() <= 0) return;
-        LivingEntity victim = collision.trace(hook);
+        LivingEntity victim;
+        int rewind = snapshot.classic().rodTuning().rewindTicks();
+        Flight flight = hooks.get(hook);
+        if (motion != null && (rewind > 0 || flight != null && flight.legacy != null)) {
+            var step = hook.hasGravity() ? ClassicRodFlight.displacement(hook.getVelocity()) : hook.getVelocity();
+            if (!cn.mx.modernkb.combat.KnockbackMath.finite(step)) return;
+            victim = collision.trace(hook, step, rewind == 0 ? null
+                    : targets -> history.pick(hook, player, targets, step, rewind, players));
+        } else victim = collision.trace(hook);
         if (victim == null || victim == player || !CombatTracker.owns(victim)) return;
         // Dispatch through the usual protection listeners and the one existing impact pipeline.
         // Even a cancelled contact spends this hook; it stays visible but cannot retry.
@@ -250,11 +282,23 @@ public final class RodListener implements Listener {
             if (CombatTracker.owns(hook) && hook.isValid()) hooks.putIfAbsent(hook, Flight.PENDING);
         }
     }
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void moving(PlayerMoveEvent event) {
+        Settings config = settings.get();
+        if (!config.classicEnabled() || config.classic().rodTuning().rewindTicks() == 0
+                || event instanceof PlayerTeleportEvent || !event.hasChangedPosition()) return;
+        if (CombatTracker.owns(event.getPlayer())) history.move(event.getPlayer(), event.getFrom(), event.getTo());
+    }
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void teleport(PlayerTeleportEvent event) { history.forget(event.getPlayer()); }
+    @EventHandler public void world(PlayerChangedWorldEvent event) { history.forget(event.getPlayer()); }
     @EventHandler public void quit(PlayerQuitEvent event) {
+        history.forget(event.getPlayer());
         times.remove(event.getPlayer().getUniqueId());
         retirePlayerHooks(event.getPlayer());
     }
     @EventHandler public void respawn(PlayerRespawnEvent event) {
+        history.forget(event.getPlayer());
         times.remove(event.getPlayer().getUniqueId());
         retirePlayerHooks(event.getPlayer());
     }
@@ -281,7 +325,7 @@ public final class RodListener implements Listener {
         hooks.remove(hook);
     }
     public void reset() {
-        tasks.forEach(ScheduledTask::cancel); tasks.clear(); times.clear();
+        tasks.forEach(ScheduledTask::cancel); tasks.clear(); times.clear(); history.clear();
         for (FishHook hook : new ArrayList<>(hooks.keySet())) {
             if (CombatTracker.owns(hook)) removeOwnedHook(hook);
             else hook.getScheduler().run(plugin, task -> removeOwnedHook(hook), null);
@@ -289,7 +333,7 @@ public final class RodListener implements Listener {
         hooks.clear();
     }
     public void close() {
-        tasks.forEach(ScheduledTask::cancel); tasks.clear(); times.clear();
+        tasks.forEach(ScheduledTask::cancel); tasks.clear(); times.clear(); history.clear();
         // Paper's main thread and Folia's normal shutdown thread can remove their owned
         // hooks now. Never schedule plugin tasks after disable or touch a foreign region.
         for (FishHook hook : new ArrayList<>(hooks.keySet())) removeOwnedHook(hook);
