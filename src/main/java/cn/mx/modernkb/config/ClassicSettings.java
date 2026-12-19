@@ -7,7 +7,18 @@ import java.util.Set;
 public record ClassicSettings(int hitIntervalTicks, int rodHitIntervalTicks, boolean disableSweep,
                               boolean protectVelocityFromSync, boolean resetSprintOnHit,
                               boolean jumpResetEnabled, int jumpResetWindowTicks, int rodMeleeIntervalTicks,
-                              boolean clickDensityEnabled, boolean legacyHitEffects, boolean legacyAxeDamage) {
+                              boolean clickDensityEnabled, boolean legacyHitEffects, boolean legacyAxeDamage,
+                              boolean legacyPotionEffects, boolean legacyPotionDamage, boolean legacyGoldenApples,
+                              boolean legacyNaturalRegen) {
+    /** Preserve the constructor used before consumable rules were added. */
+    public ClassicSettings(int hitIntervalTicks, int rodHitIntervalTicks, boolean disableSweep,
+                           boolean protectVelocityFromSync, boolean resetSprintOnHit,
+                           boolean jumpResetEnabled, int jumpResetWindowTicks, int rodMeleeIntervalTicks,
+                           boolean clickDensityEnabled, boolean legacyHitEffects, boolean legacyAxeDamage) {
+        this(hitIntervalTicks, rodHitIntervalTicks, disableSweep, protectVelocityFromSync, resetSprintOnHit,
+                jumpResetEnabled, jumpResetWindowTicks, rodMeleeIntervalTicks, clickDensityEnabled,
+                legacyHitEffects, legacyAxeDamage, true, true, true, false);
+    }
     /** Compatibility constructor for integrations using the 2.2.0 settings shape. */
     public ClassicSettings(int hitIntervalTicks, int rodHitIntervalTicks, boolean disableSweep,
                            boolean protectVelocityFromSync, boolean resetSprintOnHit,
@@ -57,7 +68,8 @@ public record ClassicSettings(int hitIntervalTicks, int rodHitIntervalTicks, boo
     static ClassicSettings read(org.bukkit.configuration.file.YamlConfiguration yaml) {
         Set<String> allowed = Set.of("hit-interval-ticks", "rod-hit-interval-ticks", "disable-sweep", "protect-velocity-from-sync",
                 "stop_sprint", "reset-sprint-on-hit", "jump-reset-enabled", "jump-reset-window-ticks", "rod-melee-interval-ticks",
-                "click-density-enabled", "legacy-hit-effects", "legacy-axe-damage");
+                "click-density-enabled", "legacy-hit-effects", "legacy-axe-damage",
+                "legacy-potion-effects", "legacy-potion-damage", "legacy-golden-apples", "legacy-natural-regen");
         for (String key : yaml.getKeys(false)) if (!allowed.contains(key)) throw new IllegalArgumentException("Unknown classic combat field: " + key);
         boolean stopSprint = KnockbackProfile.bool(yaml, "stop_sprint", false);
         boolean legacyReset = KnockbackProfile.bool(yaml, "reset-sprint-on-hit", false);
@@ -72,7 +84,11 @@ public record ClassicSettings(int hitIntervalTicks, int rodHitIntervalTicks, boo
                 ticks(yaml.get("rod-melee-interval-ticks"), 10, "rod-melee-interval-ticks"),
                 KnockbackProfile.bool(yaml, "click-density-enabled", true),
                 KnockbackProfile.bool(yaml, "legacy-hit-effects", true),
-                KnockbackProfile.bool(yaml, "legacy-axe-damage", true));
+                KnockbackProfile.bool(yaml, "legacy-axe-damage", true),
+                KnockbackProfile.bool(yaml, "legacy-potion-effects", true),
+                KnockbackProfile.bool(yaml, "legacy-potion-damage", true),
+                KnockbackProfile.bool(yaml, "legacy-golden-apples", true),
+                KnockbackProfile.bool(yaml, "legacy-natural-regen", false));
     }
     private static int ticks(Object raw, int fallback, String key) {
         if (raw == null) return fallback;

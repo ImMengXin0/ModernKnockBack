@@ -40,3 +40,14 @@ click-density-enabled: true
 # 仅 classic 生效；保留暴击、力量、附魔和护甲计算，不改写物品。
 # 铜/下界合金斧及显式自定义攻击属性的物品保留原值。
 legacy-axe-damage: true
+
+# 仅 Classic 生效。自定义药水、瞬间效果和滞留药水保留原规则。
+legacy-potion-effects: true
+# 力量每级 +130%，虚弱每级 -0.5 点；不覆盖 modern-items 的原版属性。
+legacy-potion-damage: true
+# 普通金苹果：再生 II 5 秒；附魔金苹果：再生 V 30 秒、抗性与抗火各 5 分钟。
+# 两者均提供伤害吸收 I 2 分钟，不修改配方或食用冷却。
+legacy-golden-apples: true
+# 可选：原版自然回血改为每 80 tick 回复半颗心，消耗 3 点消耗度。
+# 默认不接管服务器的自然回血；药水再生、插件治疗和自定义回血速率不受影响。
+legacy-natural-regen: false

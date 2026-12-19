@@ -56,7 +56,10 @@ public final class ModernKnockbackPlugin extends JavaPlugin implements ModernKno
             tracker = new CombatTracker(this, () -> settings);
             sync = new SyncCompatibility(); sync.refresh();
             LeafVelocityDispatch.initialize();
-            classic = new ClassicCombat(this, () -> settings, players, tracker, RodVelocity.forServer());
+            boolean ownEffects = Bukkit.getPluginManager().getPlugin("OldCombatMechanics") == null;
+            if (ownEffects) Bukkit.getPluginManager().registerEvents(new ClassicConsumables(() -> settings, players), this);
+            else getLogger().info("OldCombatMechanics detected; leaving potions, apples and natural regeneration to it");
+            classic = new ClassicCombat(this, () -> settings, players, tracker, RodVelocity.forServer(), ownEffects);
             pushing = new PlayerPushRules(this, () -> settings, players);
             gui = new KnockbackGui(this, () -> settings, this::editGuiProfile);
             profiler = new KnockbackProfiler(this, () -> settings, players, tracker, this::profilerCounters, sync::status);
@@ -291,6 +294,11 @@ public final class ModernKnockbackPlugin extends JavaPlugin implements ModernKno
                     + " §8(§7上限 §f20%§8)"));
             Messages.plain(sender, Messages.bullet("旧版命中特效", Messages.onOff(settings.classic().legacyHitEffects())));
             Messages.plain(sender, Messages.bullet("旧版斧头伤害", Messages.onOff(settings.classic().legacyAxeDamage())));
+            Messages.plain(sender, Messages.bullet("旧版药水时长 / 力量与虚弱 / 金苹果",
+                    classic.ownsEffects() ? Messages.onOff(settings.classic().legacyPotionEffects()) + " / "
+                            + Messages.onOff(settings.classic().legacyPotionDamage()) + " / "
+                            + Messages.onOff(settings.classic().legacyGoldenApples()) : "由 OldCombatMechanics 接管"));
+            if (classic.ownsEffects()) Messages.plain(sender, Messages.bullet("旧版自然回血", Messages.onOff(settings.classic().legacyNaturalRegen())));
             Messages.plain(sender, Messages.bullet("原生命中检测", "§f原版攻击距离 §8| §7鱼钩余量 §f0.3 §8| §7玩家互推 §8关闭"));
             Messages.plain(sender, Messages.bullet("Modern 工具例外", "§f" + settings.items().modernItems().size()
                     + " 个 §8(§7classic/item.yml§8)"));
