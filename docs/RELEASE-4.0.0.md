@@ -1,5 +1,7 @@
 # ModernKnockBack-SHAPSHOT 4.0.0
 
+本版构建与发布：[XingMC (@DevXingMC)](https://github.com/DevXingMC)
+
 ## 从 3.9.0 升级
 
 Classic 默认启用旧版药水时长、力量与虚弱伤害、金苹果效果（#5）。旧版自然回血和以下三组可选规则默认关闭，Modern 模式不受影响。启动时检测到 OldCombatMechanics 时，这批新增规则交由它处理，避免重复计算。
