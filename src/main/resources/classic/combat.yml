@@ -70,6 +70,18 @@ click-density-enabled: true
 # 铜/下界合金斧及显式自定义攻击属性的物品保留原值。
 legacy-axe-damage: true
 
+# 旧版伤害规则（按需开启）。斧头仍由 legacy-axe-damage 控制。
+damage:
+  tools: false
+  sharpness: false
+  sprint-criticals: false
+  armour: false
+  random-protection: false
+  durability: false
+  # 每次命中每件盔甲损耗；不处理爆炸。保留耐久附魔减免。
+  wear-per-hit: 1
+
+
 # 仅 Classic 生效。自定义药水、瞬间效果和滞留药水保留原规则。
 legacy-potion-effects: true
 # 力量每级 +130%，虚弱每级 -0.5 点；不覆盖 modern-items 的原版属性。

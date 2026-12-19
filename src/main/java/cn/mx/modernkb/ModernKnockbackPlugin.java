@@ -60,6 +60,7 @@ public final class ModernKnockbackPlugin extends JavaPlugin implements ModernKno
             if (ownEffects) Bukkit.getPluginManager().registerEvents(new ClassicConsumables(() -> settings, players), this);
             else getLogger().info("OldCombatMechanics detected; leaving potions, apples and natural regeneration to it");
             classic = new ClassicCombat(this, () -> settings, players, tracker, RodVelocity.forServer(), ownEffects);
+            if (ownEffects) Bukkit.getPluginManager().registerEvents(new ClassicDamage(() -> settings, players), this);
             pushing = new PlayerPushRules(this, () -> settings, players);
             gui = new KnockbackGui(this, () -> settings, this::editGuiProfile);
             profiler = new KnockbackProfiler(this, () -> settings, players, tracker, this::profilerCounters, sync::status);
