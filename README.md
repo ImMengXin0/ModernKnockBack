@@ -113,6 +113,10 @@ tick 按服务器 tick 计；20 TPS 时 10 tick 约为 500 毫秒。这里的间
 |---|---|
 | `hit-interval-ticks` | 同一受击者普通近战的最小受击间隔，默认 `10`。保护期内的攻击不排队执行。 |
 | `rod-hit-interval-ticks` | 鱼竿重复受击间隔；实际间隔取此值与 `hit-interval-ticks` 的较大值。 |
+| `utilities.potion-throwing` / `utilities.instant-fire` | 默认关闭。还原喷溅药水出手位置和初速度，不改变滞留药水。接触火焰或灵魂火时立即点燃，`fire-ticks` 默认 120。 |
+| `utilities.free-brewing` | 默认关闭。打开空燃料酿造台时临时补 1 点燃料，最后一位玩家关闭时收回未使用的临时燃料。 |
+| `utilities.restrict-crafting` | 默认关闭。按 `denied-recipes` 列出的产物限制玩家合成（默认 `[SHIELD]`），不注销服务器配方。 |
+| `utilities.disable-chorus-fruit` / `utilities.limit-chorus-teleport` / `utilities.change-chorus-food` | 默认关闭。禁食优先；也可只修改原版紫颂果传送的抽样半径 `chorus-distance`（1–8）或营养值和饱和度 `chorus-nutrition` / `chorus-saturation`（默认 4 / 2.4）。整个 `utilities` 段仅在 Classic 且未安装 OldCombatMechanics 时启用。 |
 | `rod-melee-interval-ticks` | 鱼竿命中后接刀保护间隔；实际取三个间隔字段中的最大值。 |
 | `disable-sweep` | `true` 时关闭横扫攻击。 |
 | `legacy-hit-effects` | `true` 时隐藏部分现代攻击提示粒子和提示音，保留受击变红、受伤声及暴击／附魔反馈；不改变伤害和 KB。 |

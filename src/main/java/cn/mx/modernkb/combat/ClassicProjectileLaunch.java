@@ -32,9 +32,19 @@ record ClassicProjectileLaunch(Location origin, Vector firstStep) {
         return launch(eye, 1F, force * 3F, true, random);
     }
 
+    static ClassicProjectileLaunch splash(Location eye, RandomGenerator random) {
+        return launch(eye, .4F, .5F, false, random, -20F);
+    }
+
     private static ClassicProjectileLaunch launch(Location eye, float scale, float speed, boolean arrow, RandomGenerator random) {
+        return launch(eye, scale, speed, arrow, random, 0);
+    }
+
+    private static ClassicProjectileLaunch launch(Location eye, float scale, float speed, boolean arrow,
+                                                   RandomGenerator random, float verticalOffset) {
         float yaw = eye.getYaw() / 180F * (float)Math.PI, pitch = eye.getPitch() / 180F * (float)Math.PI;
-        float sy = sine(yaw, 0), cy = sine(yaw, 16384), sp = sine(pitch, 0), cp = sine(pitch, 16384);
+        float sy = sine(yaw, 0), cy = sine(yaw, 16384), cp = sine(pitch, 16384);
+        float sp = sine((eye.getPitch() + verticalOffset) / 180F * (float)Math.PI, 0);
         Location origin = eye.clone().subtract(cy * .16F, .1F, sy * .16F);
         double x = -sy * cp * scale, y = -sp * scale, z = cy * cp * scale;
         float length = (float)Math.sqrt(x*x + y*y + z*z);
