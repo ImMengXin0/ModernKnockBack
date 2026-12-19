@@ -8,6 +8,7 @@ public record ClassicSettings(int hitIntervalTicks, int rodHitIntervalTicks, boo
                               boolean protectVelocityFromSync, boolean resetSprintOnHit,
                               boolean jumpResetEnabled, int jumpResetWindowTicks, int rodMeleeIntervalTicks,
                               boolean clickDensityEnabled, boolean legacyHitEffects, boolean legacyAxeDamage,
+                              DamageRules damage,
                               Consumables consumables) {
     public record Consumables(boolean durations, boolean damage, boolean apples, boolean regeneration) {}
     public boolean legacyPotionEffects() { return consumables.durations(); }
@@ -26,6 +27,7 @@ public record ClassicSettings(int hitIntervalTicks, int rodHitIntervalTicks, boo
                 protectVelocityFromSync, resetSprintOnHit,
                 jumpResetEnabled, jumpResetWindowTicks, rodMeleeIntervalTicks,
                 clickDensityEnabled, legacyHitEffects, legacyAxeDamage,
+                DamageRules.defaults(),
                 new Consumables(legacyPotionEffects, legacyPotionDamage, legacyGoldenApples, legacyNaturalRegen));
     }
     /** Preserve the constructor used before consumable rules were added. */
@@ -87,7 +89,7 @@ public record ClassicSettings(int hitIntervalTicks, int rodHitIntervalTicks, boo
         Set<String> allowed = Set.of("hit-interval-ticks", "rod-hit-interval-ticks", "disable-sweep", "protect-velocity-from-sync",
                 "stop_sprint", "reset-sprint-on-hit", "jump-reset-enabled", "jump-reset-window-ticks", "rod-melee-interval-ticks",
                 "click-density-enabled", "legacy-hit-effects", "legacy-axe-damage",
-                "legacy-potion-effects", "legacy-potion-damage", "legacy-golden-apples", "legacy-natural-regen");
+                "legacy-potion-effects", "legacy-potion-damage", "legacy-golden-apples", "legacy-natural-regen", "damage");
         for (String key : yaml.getKeys(false)) if (!allowed.contains(key)) throw new IllegalArgumentException("Unknown classic combat field: " + key);
         boolean stopSprint = KnockbackProfile.bool(yaml, "stop_sprint", false);
         boolean legacyReset = KnockbackProfile.bool(yaml, "reset-sprint-on-hit", false);
@@ -103,6 +105,7 @@ public record ClassicSettings(int hitIntervalTicks, int rodHitIntervalTicks, boo
                 KnockbackProfile.bool(yaml, "click-density-enabled", true),
                 KnockbackProfile.bool(yaml, "legacy-hit-effects", true),
                 KnockbackProfile.bool(yaml, "legacy-axe-damage", true),
+                DamageRules.read(yaml),
                 new Consumables(KnockbackProfile.bool(yaml, "legacy-potion-effects", true),
                         KnockbackProfile.bool(yaml, "legacy-potion-damage", true),
                         KnockbackProfile.bool(yaml, "legacy-golden-apples", true),

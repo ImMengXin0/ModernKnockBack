@@ -122,6 +122,10 @@ tick 按服务器 tick 计；20 TPS 时 10 tick 约为 500 毫秒。这里的间
 | `jump-reset-window-ticks` | 确认跳跃输入、跳跃事件及成功移动的有效窗口长度，默认 `2` tick。 |
 | `click-density-enabled` | 同时采样瞬时双击与最近 10 tick 的持续对点，取较强的一项，最多减少自身沿受击方向的水平退速 20%。20 TPS 下，稳定 13 CPS 约减 4–6%，20 CPS 减 12%。停手 4 tick 清零。 |
 | `legacy-axe-damage` | 是否在 Classic 中把标准木／金、石、铁、钻石斧基础总伤害适配为 1.8 数值 4/5/6/7。它改变伤害，不是 KB 参数。 |
+| `damage.tools` / `damage.sharpness` | 默认关闭。主手剑和镐 +1、锹 -0.5、三叉戟近战 -1，不覆盖自定义攻击属性。斧头仍用上面的独立开关。锋利补足到每级 1.25 点，仅计算玩家实际近战攻击。 |
+| `damage.sprint-criticals` | 默认关闭。符合下落暴击条件的疾跑近战补 50% 基础伤害，原生暴击不重复加成。 |
+| `damage.armour` / `damage.random-protection` | 默认关闭。玩家受近战、弹射物、爆炸伤害时每点护甲减伤 4%，上限 80%。保护附魔按旧版点数另算；随机开关仅在此减伤规则启用时生效。 |
+| `damage.durability` / `damage.wear-per-hit` | 默认关闭。近战与弹射物命中时，每件受损护甲消耗指定耐久（默认 1，范围 1–64），保留耐久附魔已抵扣的部分。整个 `damage` 段仅在 Classic 且未安装 OldCombatMechanics 时启用。 |
 | `legacy-potion-effects` | 默认开启。按旧版时长处理标准饮用和喷溅药水，例如延长再生饮用 120 秒、喷溅最多 90 秒。喷溅保留距离衰减；瞬间、滞留、带自定义效果或时长倍率的药水不改。 |
 | `legacy-potion-damage` | 默认开启。力量每级 +130%，虚弱每级 -0.5 点，替代对应原版攻击属性加成。主手是 `modern-items` 时使用原版加成。 |
 | `legacy-golden-apples` | 默认开启。普通金苹果提供再生 II 5 秒，附魔金苹果提供再生 V 30 秒、抗性提升 I 与抗火 I 各 5 分钟。两者均提供伤害吸收 I 2 分钟。已有自定义食用组件的苹果、合成配方和食用冷却不改。 |

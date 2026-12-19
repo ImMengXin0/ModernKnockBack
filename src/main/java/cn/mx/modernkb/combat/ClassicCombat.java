@@ -208,7 +208,9 @@ public final class ClassicCombat implements Listener {
     private void reconcileWeapon(Player player, org.bukkit.inventory.ItemStack item, Settings config) {
         boolean classic = config.classicEnabled() && eligible(player, config);
         boolean modern = classic && item != null && config.modernItem(item.getType().name());
-        reconcileAxe(player, classic && !modern && config.classic().legacyAxeDamage() ? item : null);
+        var rules = config.classic();
+        boolean tools = ownsEffects && rules.damage().tools();
+        reconcileTool(player, classic && !modern ? item : null, rules.legacyAxeDamage(), tools);
         if (ownsEffects) ClassicPotionDamage.reconcile(player, classic && !modern && config.classic().legacyPotionDamage());
         var speed = player.getAttribute(Attribute.ATTACK_SPEED);
         if (speed == null) return;
@@ -249,18 +251,18 @@ public final class ClassicCombat implements Listener {
         reconcileWeapon(player, item, settings.get());
     }
     /** Change the base attribute before vanilla computes criticals, enchantments and armor. */
-    private void reconcileAxe(Player player, org.bukkit.inventory.ItemStack item) {
+    private void reconcileTool(Player player, org.bukkit.inventory.ItemStack item, boolean axes, boolean tools) {
         var damage = player.getAttribute(Attribute.ATTACK_DAMAGE);
         if (damage == null) return;
         double adjustment = 0;
         if (item != null) {
-            adjustment = switch (item.getType()) {
+            if (axes) adjustment = switch (item.getType()) {
                 case WOODEN_AXE, GOLDEN_AXE, IRON_AXE -> -3;
                 case STONE_AXE -> -4;
                 case DIAMOND_AXE -> -2;
                 default -> 0; // Copper/netherite did not exist in 1.8.
             };
-            // Non-axes never need item-meta cloning/attribute inspection on every hit.
+            if (tools && adjustment == 0) adjustment = ClassicDamage.toolOffset(item.getType());
             if (adjustment != 0) {
                 var meta = item.getItemMeta();
                 // Explicit custom weapon attributes belong to their supplying plugin.
@@ -330,7 +332,7 @@ public final class ClassicCombat implements Listener {
         jumps.clear(entity.getUniqueId());
         clickDensity.clear(entity.getUniqueId());
         if (entity instanceof Player player) {
-            reconcileAxe(player, null);
+            reconcileTool(player, null, false, false);
             reconcileRegen(player, false);
             if (ownsEffects) ClassicPotionDamage.reconcile(player, false);
             var speed = entity.getAttribute(Attribute.ATTACK_SPEED);
