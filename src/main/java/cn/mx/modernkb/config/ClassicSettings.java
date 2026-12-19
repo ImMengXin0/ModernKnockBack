@@ -8,8 +8,26 @@ public record ClassicSettings(int hitIntervalTicks, int rodHitIntervalTicks, boo
                               boolean protectVelocityFromSync, boolean resetSprintOnHit,
                               boolean jumpResetEnabled, int jumpResetWindowTicks, int rodMeleeIntervalTicks,
                               boolean clickDensityEnabled, boolean legacyHitEffects, boolean legacyAxeDamage,
-                              boolean legacyPotionEffects, boolean legacyPotionDamage, boolean legacyGoldenApples,
-                              boolean legacyNaturalRegen) {
+                              Consumables consumables) {
+    public record Consumables(boolean durations, boolean damage, boolean apples, boolean regeneration) {}
+    public boolean legacyPotionEffects() { return consumables.durations(); }
+    public boolean legacyPotionDamage() { return consumables.damage(); }
+    public boolean legacyGoldenApples() { return consumables.apples(); }
+    public boolean legacyNaturalRegen() { return consumables.regeneration(); }
+
+    /** Retain the original constructor and accessors for existing callers. */
+    public ClassicSettings(int hitIntervalTicks, int rodHitIntervalTicks, boolean disableSweep,
+                           boolean protectVelocityFromSync, boolean resetSprintOnHit,
+                           boolean jumpResetEnabled, int jumpResetWindowTicks, int rodMeleeIntervalTicks,
+                           boolean clickDensityEnabled, boolean legacyHitEffects, boolean legacyAxeDamage,
+                           boolean legacyPotionEffects, boolean legacyPotionDamage, boolean legacyGoldenApples,
+                           boolean legacyNaturalRegen) {
+        this(hitIntervalTicks, rodHitIntervalTicks, disableSweep,
+                protectVelocityFromSync, resetSprintOnHit,
+                jumpResetEnabled, jumpResetWindowTicks, rodMeleeIntervalTicks,
+                clickDensityEnabled, legacyHitEffects, legacyAxeDamage,
+                new Consumables(legacyPotionEffects, legacyPotionDamage, legacyGoldenApples, legacyNaturalRegen));
+    }
     /** Preserve the constructor used before consumable rules were added. */
     public ClassicSettings(int hitIntervalTicks, int rodHitIntervalTicks, boolean disableSweep,
                            boolean protectVelocityFromSync, boolean resetSprintOnHit,
@@ -85,10 +103,10 @@ public record ClassicSettings(int hitIntervalTicks, int rodHitIntervalTicks, boo
                 KnockbackProfile.bool(yaml, "click-density-enabled", true),
                 KnockbackProfile.bool(yaml, "legacy-hit-effects", true),
                 KnockbackProfile.bool(yaml, "legacy-axe-damage", true),
-                KnockbackProfile.bool(yaml, "legacy-potion-effects", true),
-                KnockbackProfile.bool(yaml, "legacy-potion-damage", true),
-                KnockbackProfile.bool(yaml, "legacy-golden-apples", true),
-                KnockbackProfile.bool(yaml, "legacy-natural-regen", false));
+                new Consumables(KnockbackProfile.bool(yaml, "legacy-potion-effects", true),
+                        KnockbackProfile.bool(yaml, "legacy-potion-damage", true),
+                        KnockbackProfile.bool(yaml, "legacy-golden-apples", true),
+                        KnockbackProfile.bool(yaml, "legacy-natural-regen", false)));
     }
     private static int ticks(Object raw, int fallback, String key) {
         if (raw == null) return fallback;
