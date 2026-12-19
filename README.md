@@ -1,6 +1,6 @@
 # ModernKnockBack-SHAPSHOT 4.0.0
 
-Minecraft 1.21.11（Java 21）及 26.1–26.4（Java 25）。[版本适配及对战验证](docs/MINECRAFT-26.md) · [4.0.0 更新说明](docs/RELEASE-4.0.0.md) · [下载正式版](https://github.com/ImMengXin0/ModernKnockBack/releases/tag/v4.0.0)
+Minecraft 1.21.11（Java 21）及 26.1–26.4（Java 25） [下载正式版](https://github.com/ImMengXin0/ModernKnockBack/releases/tag/v4.0.0)
 
 **从 3.9.0 升级：** Classic 默认启用旧版药水时长、力量与虚弱伤害、金苹果效果。若要沿用 3.9.0 的原版效果，请在 `classic/combat.yml` 中将 `legacy-potion-effects`、`legacy-potion-damage` 和 `legacy-golden-apples` 设为 `false`。旧版自然回血及下方的伤害、格挡和物品交互开关默认关闭。Modern 模式不受这些规则影响。
 
