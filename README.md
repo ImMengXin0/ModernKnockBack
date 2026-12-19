@@ -119,6 +119,10 @@ tick 按服务器 tick 计；20 TPS 时 10 tick 约为 500 毫秒。这里的间
 | `utilities.disable-chorus-fruit` / `utilities.limit-chorus-teleport` / `utilities.change-chorus-food` | 默认关闭。禁食优先；也可只修改原版紫颂果传送的抽样半径 `chorus-distance`（1–8）或营养值和饱和度 `chorus-nutrition` / `chorus-saturation`（默认 4 / 2.4）。整个 `utilities` 段仅在 Classic 且未安装 OldCombatMechanics 时启用。 |
 | `rod-melee-interval-ticks` | 鱼竿命中后接刀保护间隔；实际取三个间隔字段中的最大值。 |
 | `disable-sweep` | `true` 时关闭横扫攻击。 |
+| `defence.sword-blocking` / `defence.shield-reduction` | 默认关闭。右键主手剑格挡或调整盾牌减伤；可格挡的伤害剩余 `(原伤害 - 1) / 2`，最低为 0。不覆盖自定义格挡组件。 |
+| `defence.disable-offhand` | 默认关闭。限制副手交换、交互、食用、射击及副手图腾，不删除原有物品。 |
+| `defence.limit-reach` | 默认关闭。从眼睛到目标碰撞箱计算距离，`survival-reach` / `creative-reach` 默认 3 / 4 格，`hitbox-margin` 默认 0.1 格。只拦截超距攻击，不扩大服务端判定范围。 |
+| `defence.change-pearl-cooldown` | 默认关闭。启用后，`pearl-cooldown-ticks` 替代末影珍珠的使用冷却（0–12000，默认 0）。整个 `defence` 段仅在 Classic 且未安装 OldCombatMechanics 时启用。 |
 | `legacy-hit-effects` | `true` 时隐藏部分现代攻击提示粒子和提示音，保留受击变红、受伤声及暴击／附魔反馈；不改变伤害和 KB。 |
 | `protect-velocity-from-sync` | 是否在速度事件中保护本次 Classic 速度，降低同步插件覆盖该速度的可能。 |
 | `stop_sprint` | `false` 时按客户端疾跑状态计算 KB，攻击后的服务器疾跑重置不会消耗下一刀的疾跑加成；玩家主动停止疾跑仍生效。`true` 时按服务器疾跑状态计算。 |
