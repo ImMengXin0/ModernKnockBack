@@ -7,6 +7,8 @@ import cn.mx.modernkb.compat.ThrowableMotion;
 import cn.mx.modernkb.api.HitType;
 import cn.mx.modernkb.config.*;
 import cn.mx.modernkb.compat.RodCollision;
+import cn.mx.modernkb.compat.RodSwing;
+import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -23,7 +25,7 @@ import org.bukkit.plugin.Plugin;
 public final class RodListener implements Listener {
     // FishingHook.tick in 1.21.11 subtracts 0.03 from Y before native movement and drag.
     private static final double NATIVE_GRAVITY = 0.03;
-    private record Times(Integer cast, Integer reel) {}
+    private record Times(Integer cast, Integer reel, RodSwing.Cast swing) {}
     private record Flight(Location origin, int born, ClassicRodFlight legacy) {
         static final Flight PENDING = new Flight(null, 0, null); // Before the first scheduled flight tick.
         boolean expired(FishHook hook, KnockbackProfile.Rod rod) {
@@ -41,6 +43,7 @@ public final class RodListener implements Listener {
     private final ClassicCombat classic;
     private final RodCollision collision;
     private final ThrowableMotion motion;
+    private final RodSwing swings;
     private final RodHistory history = new RodHistory();
     private final Map<UUID, Times> times = new ConcurrentHashMap<>();
     private final Set<ScheduledTask> tasks = ConcurrentHashMap.newKeySet();
@@ -58,6 +61,11 @@ public final class RodListener implements Listener {
     }
     public RodListener(Plugin plugin, Supplier<Settings> settings, PlayerStore players, CombatTracker tracker,
                        ClassicCombat classic, RodCollision collision, ThrowableMotion motion) {
+        this(plugin, settings, players, tracker, classic, collision, motion, RodSwing.DISABLED);
+    }
+    public RodListener(Plugin plugin, Supplier<Settings> settings, PlayerStore players, CombatTracker tracker,
+                       ClassicCombat classic, RodCollision collision, ThrowableMotion motion, RodSwing swings) {
+        this.swings = swings;
         this.motion = motion;
         this.plugin = plugin; this.settings = settings; this.players = players; this.tracker = tracker;
         this.classic = classic; this.collision = collision;
@@ -129,11 +137,24 @@ public final class RodListener implements Listener {
         event.setCancelled(true);
         FishHook hook = event.getHook();
         removeOwnedHook(hook);
-        recordReel(event.getPlayer());
+        recordReel(event); // This reel succeeded even though Classic cancelled the native pull.
     }
-    private void recordReel(Player player) {
+    private void recordReel(PlayerFishEvent event) {
+        Player player = event.getPlayer();
         Times old = times.get(player.getUniqueId());
-        times.put(player.getUniqueId(), new Times(old == null ? null : old.cast, player.getTicksLived()));
+        // One retrieval can emit multiple CAUGHT_FISH events. Consume only the matching cast.
+        RodSwing.Cast swing = old == null ? null : old.swing;
+        boolean matches = swing != null && CombatTracker.owns(event.getHook()) && swing.matches(event.getHook());
+        times.put(player.getUniqueId(), new Times(old == null ? null : old.cast, player.getTicksLived(), matches ? null : swing));
+        if (matches && config(player) != null) swing.reel(player, event.getHand());
+    }
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void spawned(EntityAddToWorldEvent event) {
+        // FISHING fires before launch. A later cancellation must not show a phantom cast.
+        if (swings == RodSwing.DISABLED || !(event.getEntity() instanceof FishHook hook) || !CombatTracker.owns(hook)
+                || !(hook.getShooter() instanceof Player player) || !CombatTracker.owns(player)) return;
+        Times current = times.get(player.getUniqueId());
+        if (current != null && current.swing != null) current.swing.spawned(player, hook);
     }
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void limit(PlayerFishEvent event) {
@@ -149,21 +170,22 @@ public final class RodListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void accepted(PlayerFishEvent event) {
         Player player = event.getPlayer();
-        if (!CombatTracker.owns(player)) return;
+        if (event.isCancelled() || !CombatTracker.owns(player)) return;
         var rod = config(player);
         if (rod == null) return;
         UUID id = player.getUniqueId();
         int now = player.getTicksLived();
         if (event.getState() == PlayerFishEvent.State.FISHING) {
             Times old = times.get(id);
-            times.put(id, new Times(now, old == null ? null : old.reel));
             FishHook hook = event.getHook();
+            boolean launched = CombatTracker.owns(hook);
+            var swing = launched ? swings.prepare(player, hook, event.getHand()) : null;
+            times.put(id, new Times(now, old == null ? null : old.reel, swing));
             Settings snapshot = settings.get();
             hooks.putIfAbsent(hook, Flight.PENDING);
             if (!snapshot.classicEnabled() && rod.horizontalSpeed() == 1 && rod.verticalSpeed() == 1
                     && rod.gravityMultiplier() == 1 && rod.maxDistance() == 0 && rod.lifetimeTicks() == 0) return;
             // The hook is not yet valid/spawned here. Ownership, not validity, allows safe launch tuning.
-            boolean launched = CombatTracker.owns(hook);
             if (launched) {
                 ClassicRodFlight legacy = snapshot.classicEnabled() && motion != null && snapshot.classic().rodTuning().legacyFlight()
                         ? ClassicRodFlight.launch(hook, player, rod, motion) : null;
@@ -181,7 +203,7 @@ public final class RodListener implements Listener {
                 }
             }, null);
         } else if (isReel(event.getState())) {
-            recordReel(player);
+            recordReel(event);
         }
     }
     public static boolean isReel(PlayerFishEvent.State state) {

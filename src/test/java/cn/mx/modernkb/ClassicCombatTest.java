@@ -999,6 +999,53 @@ public class ClassicCombatTest {
         assertEquals(ClassicCombat.RodResult.REJECTED, classic.rodImpactResult(rodHook(), attacker, victim, .4));
         assertEquals(2, classic.applied());
     }
+    private EntityDamageByEntityEvent absorbedRodSword() {
+        FishHook hook = rodHook(); rodDamage(hook, e -> {});
+        assertEquals(ClassicCombat.RodResult.APPLIED, classic.rodImpactResult(hook, attacker, victim, .4));
+        when(victim.getTicksLived()).thenReturn(109);
+        when(victim.getNoDamageTicks()).thenReturn(11);
+        var hand = mock(org.bukkit.inventory.PlayerInventory.class);
+        var sword = weapon(Material.IRON_SWORD);
+        when(attacker.getInventory()).thenReturn(hand);
+        when(hand.getItemInMainHand()).thenReturn(sword);
+        var swing = densityClick(attacker, victim); assertFalse(swing.isCancelled()); classic.acceptSword(swing);
+        verify(victim).setNoDamageTicks(10);
+        var source = mock(DamageSource.class); when(source.getDirectEntity()).thenReturn(attacker);
+        var damage = spy(new EntityDamageByEntityEvent(attacker, victim, EntityDamageEvent.DamageCause.ENTITY_ATTACK, source, 6));
+        doReturn(0d).when(damage).getFinalDamage(); // All six points were absorbed.
+        classic.guardDamage(damage); assertFalse(damage.isCancelled()); classic.acceptedDamage(damage);
+        when(victim.getLastDamageCause()).thenReturn(damage);
+        var melee = new HitContext(victim.getUniqueId(), attacker.getUniqueId(), attacker.getUniqueId(), HitType.MELEE,
+                CombatantKind.PLAYER, CombatantKind.PLAYER, "ENTITY_ATTACK", true, false, false, 1, false, "IRON_SWORD");
+        when(tracker.context(eq(victim), any(), anyString(), anyBoolean())).thenReturn(melee);
+        return damage;
+    }
+    @Test public void absorbedEarlySwordDeliversOneFreshVectorAndStartsItsOwnInterval() {
+        absorbedRodSword();
+        var previous = new Vector(.028, -.0784, 0);
+        when(victim.getVelocity()).thenReturn(previous.clone());
+        var kb = knockback(); listener.knockback(kb); classic.finishedKnockback(kb);
+        assertFalse(kb.isCancelled());
+        var after = previous.clone().add(kb.getKnockback());
+        assertEquals(new Vector(.4, .36075, 0), after);
+        when(victim.getVelocity()).thenReturn(after);
+        var extra = knockback(); listener.knockback(extra); assertTrue(extra.isCancelled());
+        var packet = new PlayerVelocityEvent(victim, previous); classic.beginVelocity(packet); classic.velocity(packet);
+        assertEquals(after, packet.getVelocity()); assertEquals(2, classic.applied());
+        when(victim.getTicksLived()).thenReturn(118); assertTrue(densityClick(attacker, victim).isCancelled());
+        when(victim.getTicksLived()).thenReturn(119); assertFalse(densityClick(attacker, victim).isCancelled());
+    }
+    @Test public void zeroDamageWithoutAnAcceptedSwordVectorDoesNotExtendRodProtection() {
+        absorbedRodSword();
+        var kb = knockback(); listener.knockback(kb); kb.setCancelled(true); classic.finishedKnockback(kb);
+        assertEquals(1, classic.applied());
+        when(victim.getTicksLived()).thenReturn(110); assertFalse(densityClick(attacker, victim).isCancelled());
+    }
+    @Test public void lateVetoOfAbsorbedSwordCannotAuthorizeAnEarlyVector() {
+        absorbedRodSword().setCancelled(true);
+        var kb = knockback(); listener.knockback(kb); assertTrue(kb.isCancelled());
+        assertEquals(1, classic.applied());
+    }
     @Test public void cancelledEarlySwordRestoresOnlyItsOwnTimerAndCannotBeReused() {
         var hand = mock(org.bukkit.inventory.PlayerInventory.class);
         var sword = weapon(Material.IRON_SWORD);

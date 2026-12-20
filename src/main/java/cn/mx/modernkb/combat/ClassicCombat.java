@@ -372,8 +372,10 @@ public final class ClassicCombat implements Listener {
     public static boolean within(int previous, int now, int interval) { return Integer.toUnsignedLong(now - previous) < interval; }
     private boolean blocked(LivingEntity victim, Settings config) {
         Hit hit = hits.get(victim.getUniqueId());
-        return hit != null && hit.settings == config && (hit.damage == null || !hit.damage.isCancelled())
-                && within(hit.tick, victim.getTicksLived(), config.classic().hitIntervalTicks());
+        return hit != null && hit.settings == config
+                && within(hit.tick, victim.getTicksLived(), config.classic().hitIntervalTicks())
+                // A fully absorbed sword starts a new interval only if its native KB was accepted.
+                && (hit.damage == null || !hit.damage.isCancelled() && (hit.applied || hit.damage.getFinalDamage() > 0));
     }
     private boolean blockedByRod(LivingEntity victim, Settings config) {
         if (activeContacts.containsKey(victim.getUniqueId())) return true;
@@ -527,7 +529,14 @@ public final class ClassicCombat implements Listener {
             return; // The rod pipeline checks final damage/KB before recording its follow-up window.
         }
         if (!config.classicEnabled() || !(event.getEntity() instanceof LivingEntity victim) || !eligible(victim, config)
-                || !combatDamage(event) || event.getFinalDamage() <= 0) return;
+                || !combatDamage(event)) return;
+        if (event.getFinalDamage() <= 0) {
+            // Absorption can leave a real sword strike with no health loss. Keep the exact
+            // claimed event so calculate() can match its native KB during the rod window.
+            ContactStamp contact = contactHits.get(victim.getUniqueId());
+            if (contact == null || contact.settings != config || contact.sword == null || contact.sword.claimed != event
+                    || contact.sword.age != victim.getTicksLived() - contact.tick) return;
+        }
         Entity source = event.getDamageSource().getDirectEntity();
         if (source == null) source = event.getDamager();
         var sourceSnapshot = tracker.source(source, victim.getUniqueId());

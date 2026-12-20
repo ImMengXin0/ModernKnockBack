@@ -4,6 +4,7 @@ import cn.mx.modernkb.api.*;
 import cn.mx.modernkb.combat.*;
 import cn.mx.modernkb.compat.SyncCompatibility;
 import cn.mx.modernkb.compat.RodVelocity;
+import cn.mx.modernkb.compat.RodSwing;
 import cn.mx.modernkb.compat.ThrowableMotion;
 import cn.mx.modernkb.compat.RodCollision;
 import cn.mx.modernkb.compat.ClientCollisions;
@@ -68,7 +69,7 @@ public final class ModernKnockbackPlugin extends JavaPlugin implements ModernKno
             if (ownEffects) Bukkit.getPluginManager().registerEvents(new ClassicDefence(this, () -> settings, players), this);
             knockback = new KnockbackListener(() -> settings, players, tracker, sync::active, classic, profiler);
             var motion = new ThrowableMotion();
-            rods = new RodListener(this, () -> settings, players, tracker, classic, RodCollision.forServer(), motion);
+            rods = new RodListener(this, () -> settings, players, tracker, classic, RodCollision.forServer(), motion, RodSwing.forServer(this));
             var throwableLaunch = new ClassicThrowableLaunch(this, () -> settings, players, motion);
             var bowLaunch = new ClassicBowLaunch(() -> settings, players, motion);
             if (ownEffects) Bukkit.getPluginManager().registerEvents(new ClassicUtilities(() -> settings, players, motion), this);

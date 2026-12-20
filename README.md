@@ -1,6 +1,6 @@
-# ModernKnockBack-SHAPSHOT 4.0.0
+# ModernKnockBack-SHAPSHOT 4.1.0
 
-Minecraft 1.21.11（Java 21）及 26.1–26.4（Java 25） [下载正式版](https://github.com/ImMengXin0/ModernKnockBack/releases/tag/v4.0.0)
+Minecraft 1.21.11（Java 21）及 26.1–26.4（Java 25） [下载最新正式版](https://github.com/ImMengXin0/ModernKnockBack/releases/latest)
 
 **从 3.9.0 升级：** Classic 默认启用旧版药水时长、力量与虚弱伤害、金苹果效果。若要沿用 3.9.0 的原版效果，请在 `classic/combat.yml` 中将 `legacy-potion-effects`、`legacy-potion-damage` 和 `legacy-golden-apples` 设为 `false`。旧版自然回血及下方的伤害、格挡和物品交互开关默认关闭。Modern 模式不受这些规则影响。
 
@@ -124,7 +124,7 @@ tick 按服务器 tick 计；20 TPS 时 10 tick 约为 500 毫秒。这里的间
 | `rod-melee-interval-ticks` | 通用接刀保护，取三个间隔字段的最大值。鸡蛋、雪球、他人攻击和非普通剑都保留完整窗口。 |
 | `rod-tuning.legacy-flight` | 默认 `true`，使用 1.8.9 的出手点、初速、散布及空中弹道；`false` 沿用原先核心弹道。两者都叠加 profile 的倍率。 |
 | `rod-tuning.rewind-ticks` | `0` 关闭，默认 `1`。仅直接检测未命中时，按目标近期横移复查本步轨迹，最多补偿 0.5 格横移，不增加前向距离。设 `2` 时，出杆者 ping 超过 50 ms 且历史连续才多回看一拍。 |
-| `rod-tuning.sword-advance-ticks` | `0` 关闭，默认 `1`，最大 `2`。仅本人零伤害竿接 Classic 普通剑可提前，默认 10 → 9 tick；连杆仍为 10 tick。提前后最早为第 8 tick；原窗口 ≤8、鱼竿保护长于近战或有额外免疫时不提前。被拦截的点击不排队。 |
+| `rod-tuning.sword-advance-ticks` | `0` 关闭，默认 `1`，最大 `2`。仅本人零伤害竿接 Classic 普通剑可提前，默认 10 → 9 tick；连杆仍为 10 tick。提前后最早为第 8 tick；原窗口 ≤8、鱼竿保护长于近战或有额外免疫时不提前。第一刀被金心或抗性完全减伤时，仍处理服务器实际产生的击退。被拦截的点击不排队。 |
 | `disable-sweep` | `true` 时关闭横扫攻击。 |
 | `legacy-hit-effects` | `true` 时隐藏部分现代攻击提示粒子和提示音，保留受击变红、受伤声及暴击／附魔反馈；不改变伤害和 KB。 |
 | `protect-velocity-from-sync` | 是否在速度事件中保护本次 Classic 速度，降低同步插件覆盖该速度的可能。 |
@@ -142,7 +142,7 @@ tick 按服务器 tick 计；20 TPS 时 10 tick 约为 500 毫秒。这里的间
 
 旧字段 `reset-sprint-on-hit` 仅作兼容：未设置 `stop_sprint` 时可代替它；不要同时设置相反的值。
 
-#### 4.0.0 可选规则
+#### Classic 可选规则
 
 下面三组开关默认关闭，只对 Classic 中未被排除的玩家生效。启动时检测到 OldCombatMechanics（OCM）会跳过这三组规则，避免同一效果计算两次。
 
@@ -228,6 +228,8 @@ Modern 普通模式调整原生 KB 增量：最终速度由原有速度和击退
 ### 两种模式共用的鱼竿 profile 参数
 
 在 `profiles.yml` 的 `defaults.rod` 设置全局继承值，也可在 `profiles.<名称>.rod` 单独覆盖。
+
+启用鱼竿控制时，Classic 和 Modern 都会在 1.21.11、26.1.x、26.2 核心上，为 26.3、26.4 玩家补发主手和副手的出杆、收杆动画。仅发送给正在追踪该玩家的其他客户端，无需额外配置。插件优先通过 ViaVersion 识别出杆者的协议；若代理已转换协议且后端看不到原版本，则不补发。
 
 | 参数 | 含义 |
 |---|---|

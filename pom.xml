@@ -3,7 +3,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>cn.mx</groupId><artifactId>ModernKnockBack</artifactId><version>${revision}-SHAPSHOT</version>
   <properties>
-    <revision>4.0.0</revision>
+    <revision>4.1.0</revision>
     <build.folder>target</build.folder>
     <plugin.version>${project.version}</plugin.version>
     <maven.compiler.release>21</maven.compiler.release><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
