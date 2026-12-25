@@ -1,23 +1,53 @@
 package cn.mx.modernkb.compat;
 
+import cn.mx.modernkb.api.CombatMode;
 import java.io.*;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.charset.StandardCharsets;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
 import org.bukkit.event.*;
 import org.bukkit.event.server.*;
 import org.bukkit.plugin.Plugin;
 
 public final class SyncCompatibility implements Listener {
-    // Only b142's verified Bukkit internals are used; other builds keep the existing integration.
+    // Only verified Bukkit layouts. Unknown builds keep the plugin-enabled fallback.
     private static final String B142 = "1.3.6-dev-b142";
+    private static final String B143 = "1.3.6-dev-b143";
     private static final String KBS = "me.caseload.knockbacksync.";
-    private record State(boolean loaded, String version, String warning, MethodHandle toggle) {
+    // Use the same live membership lookup as /knockbacksync status, without caching players or packet users.
+    private record Membership(MethodHandle user, MethodHandle contains) {
+        static Membership bind(ClassLoader loader) throws ReflectiveOperationException {
+            var lookup = MethodHandles.publicLookup();
+            var wrapper = Class.forName(KBS + "player.BukkitPlayer", false, loader);
+            var manager = Class.forName(KBS + "manager.PlayerDataManager", false, loader);
+            var getUser = wrapper.getMethod("getUser");
+            var playerUser = MethodHandles.filterReturnValue(lookup.unreflectConstructor(wrapper.getConstructor(Player.class)),
+                    lookup.unreflect(getUser));
+            var contains = lookup.unreflect(manager.getMethod("containsPlayerData", getUser.getReturnType()));
+            return new Membership(playerUser.asType(MethodType.methodType(Object.class, Player.class)),
+                    contains.asType(MethodType.methodType(boolean.class, Object.class)));
+        }
+        boolean enabled(Player player) {
+            try {
+                Object current = (Object) user.invokeExact(player);
+                return current != null && (boolean) contains.invokeExact(current);
+            } catch (Throwable ex) {
+                if (ex instanceof Error fatal && !(fatal instanceof LinkageError)) throw fatal;
+                return true; // Unknown membership: preserve the global sync policy.
+            }
+        }
+    }
+    private record State(boolean loaded, String version, String warning, MethodHandle toggle, Membership membership) {
+        State(boolean loaded, String version, String warning, MethodHandle toggle) {
+            this(loaded, version, warning, toggle, null);
+        }
         boolean active() {
             if (toggle == null) return loaded;
             try { return (boolean) toggle.invokeExact(); }
@@ -34,7 +64,8 @@ public final class SyncCompatibility implements Listener {
         String version = sync.getPluginMeta().getVersion();
         String warning = foliaRuntime() && !declaresFolia(sync) ? "; WARNING: this KnockbackSync build does not declare Folia support" : "";
         MethodHandle toggle = null;
-        if (sync.isEnabled() && B142.equals(version)) {
+        Membership membership = null;
+        if (sync.isEnabled() && (B142.equals(version) || B143.equals(version))) {
             try {
                 Class<?> base = Class.forName(KBS + "Base", false, sync.getClass().getClassLoader());
                 Object manager = base.getMethod("getConfigManager").invoke(base.getField("INSTANCE").get(null));
@@ -42,8 +73,13 @@ public final class SyncCompatibility implements Listener {
             } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
                 sync.getLogger().warning("ModernKnockBack could not read the KBS runtime toggle: " + e);
             }
+            try {
+                membership = Membership.bind(sync.getClass().getClassLoader());
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+                sync.getLogger().warning("ModernKnockBack could not read KBS player status; using global status: " + e);
+            }
         }
-        State bound = new State(sync.isEnabled(), version, warning, toggle);
+        State bound = new State(sync.isEnabled(), version, warning, toggle, membership);
         state = bound;
         if (toggle != null && bound.active()) warmBlockMapping(sync);
     }
@@ -77,7 +113,16 @@ public final class SyncCompatibility implements Listener {
         try { Class.forName("io.papermc.paper.threadedregions.RegionizedServer"); return true; }
         catch (ClassNotFoundException ex) { return false; }
     }
+    /** Keep the existing global check for Classic item exceptions. */
+    public boolean active(CombatMode mode) {
+        State s = state;
+        return mode == CombatMode.CLASSIC && B143.equals(s.version) ? s.loaded : s.active();
+    }
     public boolean active() { return state.active(); }
+    public boolean participates(Player victim) {
+        State s = state;
+        return s.loaded && (s.membership == null || s.membership.enabled(victim));
+    }
     public String status() {
         State s = state;
         return s.version + (s.loaded ? (s.active() ? " enabled" : " loaded, sync OFF") :

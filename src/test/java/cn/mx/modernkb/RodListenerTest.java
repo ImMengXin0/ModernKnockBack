@@ -99,14 +99,14 @@ public class RodListenerTest {
     }
     @Test public void collisionUsesNativeKnockbackAndSkillScopeWithoutAddingDamage() {
         when(victim.getVelocity()).thenReturn(new Vector(), new Vector(0.2, 0.2, 0));
-        doAnswer(call -> { ((Runnable)call.getArgument(3)).run(); return null; }).when(tracker).withType(eq(player), eq(victim), eq(HitType.FISHING_ROD), any());
+        doAnswer(call -> { ((Runnable)call.getArgument(4)).run(); return null; }).when(tracker).withSource(eq(player), eq(victim), eq(hook), eq(HitType.FISHING_ROD), any());
         listener.impact(new ProjectileHitEvent(hook, victim));
         verify(victim).knockback(0.2, -1, 1); verify(victim).setVelocity(new Vector(0.2, 0.2, 0));
         verify(victim, never()).damage(anyDouble());
     }
     @Test public void cancelledOrUnchangedRodKnockbackDoesNotMarkVelocityDirty() {
         when(victim.getVelocity()).thenReturn(new Vector());
-        doAnswer(call -> { ((Runnable)call.getArgument(3)).run(); return null; }).when(tracker).withType(eq(player), eq(victim), eq(HitType.FISHING_ROD), any());
+        doAnswer(call -> { ((Runnable)call.getArgument(4)).run(); return null; }).when(tracker).withSource(eq(player), eq(victim), eq(hook), eq(HitType.FISHING_ROD), any());
         listener.impact(new ProjectileHitEvent(hook, victim));
         verify(victim, never()).setVelocity(any());
     }

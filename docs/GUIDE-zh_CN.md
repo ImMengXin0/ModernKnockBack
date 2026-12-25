@@ -1,6 +1,6 @@
 # ModernKnockBack 1.21.11 使用与接口
 
-当前版本 2.5.0，合并长矛攻速修复与完整的装备更新入口，并包含 `classic/item.yml`：指定主手物品使用原生高版本攻击方式和 `modern/` 中的 KB 参数，默认全部长矛及重锤，支持重载，见 [物品例外](ITEM-COMBAT.md)和 [2.5.0 发布说明](RELEASE-2.5.0.md)。保留 2.4.0 的首次初始化预热与网络发送补丁、Classic 斧头伤害修正、jump reset 反向动量上限、[CPS 密度](CLICK-DENSITY.md)、鱼钩空中重力倍率和旧版命中反馈。客户端模型及持刀动画并未替换。
+从 2.5.0 起，插件合并长矛攻速修复与完整的装备更新入口，并包含 `classic/item.yml`：指定主手物品使用原生高版本攻击方式和 `modern/` 中的 KB 参数，默认全部长矛及重锤，支持重载，见 [物品例外](ITEM-COMBAT.md)和 [2.5.0 发布说明](RELEASE-2.5.0.md)。保留 2.4.0 的首次初始化预热与网络发送补丁、Classic 斧头伤害修正、jump reset 反向动量上限、[CPS 密度](CLICK-DENSITY.md)、鱼钩空中重力倍率和旧版命中反馈。客户端模型及持刀动画并未替换。
 
 classic 保留固定受击倾斜、Leaf 立即同步第二次速度事件保护及鱼钩原生附着。被钩玩家看不到挡脸鱼钩；每枚钩只触发一次受击，右键收杆不拉回，连续杆及竿接刀默认保护10 tick。普通近战保持原生3.0格距离、贴身暴击方向修复，鱼钩保持0.3格碰撞余量。源码依据见 [鱼竿修复](CLASSIC-ROD-STACK.md)，技巧复测见 [Classic 技巧与延迟](CLASSIC-TECHNIQUES.md)，配置规则见 [配置补全](CONFIG-COMPLETION.md)和 [战斗模式](COMBAT-MODES.md)。本文现代公式描述 modern 路径。
 
@@ -8,8 +8,8 @@ classic 保留固定受击倾斜、Leaf 立即同步第二次速度事件保护�
 
 2.4.0 同时包含无需配置的 [网络发送优化](NETWORK-DELIVERY.md)：classic / modern 的本人速度和爆炸包及时刷新，减少服务端批量发送等待。保持向量、受击间隔和包顺序；丢包由 TCP 重传，不额外重发 KB。
 
-1. 使用 Java 21 或更高版本，服务器版本必须为 Minecraft 1.21.11。
-2. 把 `ModernKnockBack-2.5.0.jar` 放入服务器 `plugins`，移除旧版本 ModernKnockBack Jar 后正常重启。本插件不依赖旧 KnockbackManager；检测到旧插件同服存在时会拒绝启用，以免叠加修改。
+1. Minecraft 1.21.11 使用 Java 21，26.1–26.4 使用 Java 25。
+2. 把 `ModernKnockBack-4.3.0-SHOPSHOT.jar` 放入服务器 `plugins`，移除旧版本 ModernKnockBack Jar 后正常重启。本插件不依赖旧 KnockbackManager；检测到旧插件同服存在时会拒绝启用，以免叠加修改。
 3. 启动后检查 `/mkb status`，编辑当前模式目录 `plugins/ModernKnockBack/modern/` 或 `classic/` 内的配置，用 `/mkb reload` 重载，用 `/kbtest classic` 或 `/kbtest modern` 切换。
 4. 配置错误会拒绝应用，并保留当前已加载配置。启动时配置损坏会明确报错、停止启用，不会生成一份默认配置覆盖损坏文件。
 
@@ -140,7 +140,7 @@ Folia 上钩子、持竿玩家、目标必须由当前区域拥有，否则跳�
 - `preserve-y`（默认）：检测到启用的 KnockbackSync，且双方为真实玩家的近战时，保留原生 Y 增量。即使本插件扩展事件修改 Y，也会在提交前恢复；X/Z 仍可调整。
 - `before-sync`：允许本插件先调整 Y，但 KnockbackSync 后续可能替换垂直速度，不保证最终等于配置值。
 
-modern 不使用本插件的 `PlayerVelocityEvent` 保护；classic 按 combat.yml 的 protect-velocity-from-sync 在当前速度事件中保留经典最终向量。不拦截速度包、不延迟重写玩家速度，KnockbackSync 继续负责自己的网络与落地同步。其公开 1.3.2 包没有 Folia 支持声明，开发分支已有 Folia 调度适配。**Folia 必须另行安装确实支持 Folia 的 KnockbackSync 构建**；本插件兼容调度不意味着可以让旧版 KnockbackSync 在 Folia 正常加载。`/mkb status` 显示是否加载和共存策略，能发现的无 Folia 声明版本会提示警告；若该插件被服务器拒绝加载，可能显示未安装，需要检查启动日志。
+modern 近战不锁定 `PlayerVelocityEvent`；对于 KBS Bukkit b142 / b143，受击者个人同步关闭或全局关闭时按 Modern 自身参数处理。旧核心的投射物首发速度校验见[原生公式](NATIVE-KB.md)。classic 按 combat.yml 的 protect-velocity-from-sync 在当前速度事件中保留经典最终向量。不拦截速度包、不延迟重写玩家速度，KnockbackSync 继续负责自己的网络与落地同步。其公开 1.3.2 包没有 Folia 支持声明，开发分支已有 Folia 调度适配。**Folia 必须另行安装确实支持 Folia 的 KnockbackSync 构建**；本插件兼容调度不意味着可以让旧版 KnockbackSync 在 Folia 正常加载。`/mkb status` 显示是否加载和共存策略，能发现的无 Folia 声明版本会提示警告；若该插件被服务器拒绝加载，可能显示未安装，需要检查启动日志。
 
 Leaf 启用 `flush-location-while-knockback-player` 时，2.0.5 对原生近战立即刷新 tracker 产生的第二次同步速度事件再保护一次；每次捕获当时实际速度，不在下一 tick 重放，也不改该核心选项。真实网络延迟、客户端插值及反作弊仍需联机检查。
 

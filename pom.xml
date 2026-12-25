@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
-  <groupId>cn.mx</groupId><artifactId>ModernKnockBack</artifactId><version>${revision}-SHAPSHOT</version>
+  <groupId>cn.mx</groupId><artifactId>ModernKnockBack</artifactId><version>${revision}-SHOPSHOT</version>
   <properties>
-    <revision>4.1.0</revision>
+    <revision>4.3.0</revision>
+    <plugin.name>${project.artifactId}</plugin.name>
+    <plugin.provides>ModernKnockBack-SHAPSHOT</plugin.provides>
     <build.folder>target</build.folder>
     <plugin.version>${project.version}</plugin.version>
     <maven.compiler.release>21</maven.compiler.release><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -15,14 +17,19 @@
     <dependency><groupId>junit</groupId><artifactId>junit</artifactId><version>4.13.2</version><scope>test</scope></dependency>
     <dependency><groupId>org.mockito</groupId><artifactId>mockito-core</artifactId><version>5.21.0</version><scope>test</scope></dependency>
   </dependencies>
-  <!-- Loader 1.1.0 checks the descriptor against the numeric GitHub tag. -->
+  <!-- Loader 1.1.0 requires the legacy name, filename and numeric tag in its separate build. -->
   <profiles>
     <profile>
       <id>loader</id>
       <properties>
+        <plugin.name>ModernKnockBack-SHAPSHOT</plugin.name>
+        <plugin.provides>${project.artifactId}</plugin.provides>
         <plugin.version>${revision}</plugin.version>
         <build.folder>target/loader</build.folder>
       </properties>
+      <build>
+        <finalName>${project.artifactId}-${revision}-SHAPSHOT</finalName>
+      </build>
     </profile>
   </profiles>
   <build>

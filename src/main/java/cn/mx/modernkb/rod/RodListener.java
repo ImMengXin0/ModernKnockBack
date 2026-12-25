@@ -109,7 +109,7 @@ public final class RodListener implements Listener {
         var direction = hook.getVelocity();
         if (direction.getX() * direction.getX() + direction.getZ() * direction.getZ() < 1.0e-12) return;
         var before = victim.getVelocity();
-        tracker.withType(player, victim, HitType.FISHING_ROD,
+        tracker.withSource(player, victim, hook, HitType.FISHING_ROD,
                 () -> victim.knockback(rod.impactStrength(), -direction.getX(), -direction.getZ()));
         // Modern collision KB needs a dirty velocity only when native KB changed it.
         var after = victim.getVelocity();

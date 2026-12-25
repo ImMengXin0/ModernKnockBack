@@ -102,7 +102,7 @@ public final class ClassicDamage implements Listener {
         int cap = Math.min(25, score);
         return random ? (cap + 1) / 2 + ThreadLocalRandom.current().nextInt(cap / 2 + 1) : cap;
     }
-    private static boolean physical(DamageCause cause) {
+    static boolean physical(DamageCause cause) {
         return switch (cause) {
             case ENTITY_ATTACK, ENTITY_SWEEP_ATTACK, PROJECTILE, BLOCK_EXPLOSION, ENTITY_EXPLOSION -> true;
             default -> false;

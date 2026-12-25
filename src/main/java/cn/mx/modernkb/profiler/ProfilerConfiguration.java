@@ -206,8 +206,8 @@ public final class ProfilerConfiguration {
         d.put("combat.yml.damage.random-protection", "启用 armour 时随机化保护附魔的有效点数。");
         d.put("combat.yml.damage.durability", "近战和弹射物命中时改用固定护甲耐久损耗，保留耐久附魔的减免。");
         d.put("combat.yml.damage.wear-per-hit", "启用 durability 时每件受损护甲每次消耗的耐久点数（1～64）。");
-        d.put("combat.yml.defence.sword-blocking", "右键主手剑格挡，可格挡伤害降为 (原伤害 − 1) / 2，最低为 0。");
-        d.put("combat.yml.defence.shield-reduction", "盾牌按旧版格挡公式减伤，保留原盾牌的格挡延迟和冷却。");
+        d.put("combat.yml.defence.sword-blocking", "右键主手剑格挡，护甲前的可格挡伤害降为 (原伤害 + 1) / 2，原伤害 ≤ 1 时保持原值。保留受击反馈和击退。");
+        d.put("combat.yml.defence.shield-reduction", "盾牌格挡后伤害为 (原伤害 − 1) / 2，最低为 0，保留原盾牌的格挡延迟和冷却。");
         d.put("combat.yml.defence.disable-offhand", "限制副手交换、交互、食用、射击和副手图腾，不删除物品。");
         d.put("combat.yml.defence.limit-reach", "只拒绝超过距离上限的攻击，不扩大核心的原生命中范围；Modern 物品例外除外。");
         d.put("combat.yml.defence.survival-reach", "启用 limit-reach 时非创造玩家的攻击距离上限（格）。");

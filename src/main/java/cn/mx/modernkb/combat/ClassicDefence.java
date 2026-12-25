@@ -1,5 +1,6 @@
 package cn.mx.modernkb.combat;
 
+import cn.mx.modernkb.compat.SwordEquipment;
 import cn.mx.modernkb.config.*;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.BlocksAttacks;
@@ -8,8 +9,10 @@ import io.papermc.paper.event.player.PlayerItemCooldownEvent;
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.bukkit.*;
+import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
 import org.bukkit.event.entity.*;
@@ -27,6 +30,8 @@ public final class ClassicDefence implements Listener {
     private final Supplier<Settings> settings;
     private final PlayerStore players;
     private final NamespacedKey marker;
+    private record Sword(BlocksAttacks blocks, Consumer<Player> sync) {}
+    private volatile Sword sword;
     private final Map<UUID, Object> guards = new ConcurrentHashMap<>();
 
     public ClassicDefence(Plugin plugin, Supplier<Settings> settings, PlayerStore players) {
@@ -34,6 +39,14 @@ public final class ClassicDefence implements Listener {
         this.settings = settings;
         this.players = players;
         marker = new NamespacedKey(plugin, "temporary_guard");
+        prepareSwords();
+    }
+
+    /** Resolve Paper's component provider at enable/reload, never on the first inventory write. */
+    public void prepareSwords() {
+        Settings config = settings.get();
+        if (sword == null && config.classicEnabled() && config.classic().defence().swordBlocking())
+            sword = new Sword(swordComponent(), SwordEquipment.forServer(plugin));
     }
     private boolean active(Player p, Settings config) {
         return config.classicEnabled() && CombatTracker.owns(p) && !players.get(p.getUniqueId()).excluded();
@@ -72,16 +85,68 @@ public final class ClassicDefence implements Listener {
             event.setCooldown(rule.pearlCooldownTicks());
     }
 
-    private static BlocksAttacks component(BlocksAttacks shield) {
-        // Remaining damage = max(0, (incoming - 1) / 2).
-        var reduction = DamageReduction.damageReduction().horizontalBlockingAngle(shield == null ? 180 : 90)
+    private static BlocksAttacks swordComponent() {
+        // Any positive native reduction marks the whole hit as shield-blocked BEFORE
+        // Bukkit damage events, suppressing hurt feedback and the victim's velocity packet.
+        // Use the component only for the pose, use duration and movement slowdown.
+        return BlocksAttacks.blocksAttacks().damageReductions(List.of()).blockDelaySeconds(0).disableCooldownScale(0)
+                .itemDamage(ItemDamageFunction.itemDamageFunction().threshold(0).base(0).factor(0).build()).build();
+    }
+
+    private static BlocksAttacks shieldComponent(BlocksAttacks shield) {
+        var reduction = DamageReduction.damageReduction().horizontalBlockingAngle(90)
                 .base(.5f).factor(.5f).build();
-        var builder = BlocksAttacks.blocksAttacks().addDamageReduction(reduction);
-        if (shield != null) return builder.blockDelaySeconds(shield.blockDelaySeconds())
+        return BlocksAttacks.blocksAttacks().addDamageReduction(reduction).blockDelaySeconds(shield.blockDelaySeconds())
                 .disableCooldownScale(shield.disableCooldownScale()).itemDamage(shield.itemDamage())
                 .blockSound(shield.blockSound()).disableSound(shield.disableSound()).bypassedBy(shield.bypassedBy()).build();
-        return builder.blockDelaySeconds(0).disableCooldownScale(0)
-                .itemDamage(ItemDamageFunction.itemDamageFunction().threshold(0).base(0).factor(0).build()).build();
+    }
+
+    // After ClassicDamage's weapon bonuses, before armour, resistance and absorption.
+    @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
+    public void swordDamage(EntityDamageEvent event) {
+        Settings config = settings.get();
+        if (!config.classicEnabled() || !config.classic().defence().swordBlocking()
+                || !(event.getEntity() instanceof Player player) || !guards.containsKey(player.getUniqueId())
+                || !active(player, config)
+                || !player.hasActiveItem() || player.getActiveItemHand() != EquipmentSlot.HAND) return;
+        ItemStack item = player.getActiveItem();
+        if (!marked(item) || !item.getType().name().endsWith("_SWORD") || config.modernItem(item.getType().name())) return;
+        reduceSwordHit(event);
+    }
+
+    static void reduceSwordHit(EntityDamageEvent event) {
+        // 1.8 keeps (damage + 1) / 2. Do not amplify weak hits or damage zero-damage contacts.
+        double damage = event.getDamage();
+        if (damage <= 1 || !ClassicDamage.physical(event.getCause())) return;
+        if (event.getDamageSource().getDirectEntity() instanceof AbstractArrow arrow && arrow.getPierceLevel() > 0) return;
+        event.setDamage((damage + 1) * .5);
+    }
+
+    // Both sides must see the same use action. Leave custom right-click behaviour alone.
+    static boolean canBlock(ItemStack item, Settings config) {
+        String name = item.getType().name();
+        return name.endsWith("_SWORD") && !config.modernItem(name)
+                && !item.isDataOverridden(DataComponentTypes.BLOCKS_ATTACKS)
+                && !item.hasData(DataComponentTypes.BLOCKS_ATTACKS)
+                && !item.hasData(DataComponentTypes.CONSUMABLE)
+                && !item.hasData(DataComponentTypes.EQUIPPABLE)
+                && !item.hasData(DataComponentTypes.KINETIC_WEAPON)
+                && !item.isDataOverridden(DataComponentTypes.USE_EFFECTS);
+    }
+
+    private void apply(ItemStack item, BlocksAttacks blocks) {
+        item.setData(DataComponentTypes.BLOCKS_ATTACKS, blocks);
+        item.editPersistentDataContainer(c -> c.set(marker, PersistentDataType.BYTE, (byte) 1));
+    }
+
+    /** Packet-local copy only. No player, inventory, or mutable combat state on the network thread. */
+    public ItemStack swordView(ItemStack item, Settings config) {
+        Sword ready = sword;
+        if (ready == null || !config.classicEnabled() || !config.classic().defence().swordBlocking()
+                || !canBlock(item, config)) return item;
+        ItemStack copy = item.clone();
+        apply(copy, ready.blocks());
+        return copy;
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
@@ -99,16 +164,17 @@ public final class ClassicDefence implements Listener {
         if ((!rule.swordBlocking() && !rule.shieldReduction()) || !active(player, config)) return;
         ItemStack item = player.getInventory().getItem(hand);
         Material material = item.getType();
-        if (config.modernItem(material.name()) || item.isDataOverridden(DataComponentTypes.BLOCKS_ATTACKS)) return;
-        boolean sword = hand == EquipmentSlot.HAND && material.name().endsWith("_SWORD") && rule.swordBlocking();
-        boolean shield = material == Material.SHIELD && rule.shieldReduction();
-        if (!sword && !shield) return;
-        var original = item.getData(DataComponentTypes.BLOCKS_ATTACKS);
-        if (sword && original != null || shield && original == null || player.hasCooldown(item)) return;
+        Sword ready = sword;
+        boolean useSword = hand == EquipmentSlot.HAND && rule.swordBlocking() && ready != null && canBlock(item, config);
+        if (!useSword && (material != Material.SHIELD || !rule.shieldReduction() || config.modernItem(material.name())
+                || item.isDataOverridden(DataComponentTypes.BLOCKS_ATTACKS)
+                || !item.hasData(DataComponentTypes.BLOCKS_ATTACKS))) return;
+        if (player.hasCooldown(item)) return;
         if (guards.containsKey(player.getUniqueId())) clear(player);
-        item.setData(DataComponentTypes.BLOCKS_ATTACKS, component(original));
-        item.editPersistentDataContainer(c -> c.set(marker, PersistentDataType.BYTE, (byte) 1));
-        player.getInventory().setItem(hand, item);
+        apply(item, useSword ? ready.blocks() : shieldComponent(item.getData(DataComponentTypes.BLOCKS_ATTACKS)));
+        // CraftInventory hands out a live mirror. Replacing it again would send a duplicate
+        // slot change on every press. Keep the write for shields and inventory implementations returning copies.
+        if (!useSword || !marked(player.getInventory().getItem(hand))) player.getInventory().setItem(hand, item);
         UUID id = player.getUniqueId();
         Object guard = new Object();
         guards.put(id, guard);
@@ -120,6 +186,7 @@ public final class ClassicDefence implements Listener {
                 task.cancel();
             }
         }, () -> guards.remove(id, guard), 1, 1);
+        if (useSword) ready.sync().accept(player);
     }
     private boolean marked(ItemStack item) {
         return item != null && !item.getType().isAir()
@@ -139,7 +206,8 @@ public final class ClassicDefence implements Listener {
         var inventory = player.getInventory();
         for (int i = 0; i < inventory.getSize(); ++i) {
             var item = inventory.getItem(i);
-            if (strip(item)) inventory.setItem(i, item);
+            if (strip(item) && (!item.getType().name().endsWith("_SWORD") || marked(inventory.getItem(i))))
+                inventory.setItem(i, item);
         }
     }
     @EventHandler public void join(PlayerJoinEvent event) { cleanInventory(event.getPlayer()); }
@@ -157,6 +225,12 @@ public final class ClassicDefence implements Listener {
     }
     @EventHandler public void open(InventoryOpenEvent event) {
         if (event.getPlayer() instanceof Player player) clear(player);
+    }
+    // Creative packets can echo the entire client copy, unlike ordinary inventory clicks.
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void creative(InventoryCreativeEvent event) {
+        ItemStack cursor = event.getCursor();
+        if (strip(cursor)) event.setCursor(cursor);
     }
     @EventHandler public void click(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) return;

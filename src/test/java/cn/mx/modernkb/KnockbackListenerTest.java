@@ -148,6 +148,42 @@ public class KnockbackListenerTest {
         var event = nativeEvent(EntityKnockbackEvent.Cause.ENTITY_ATTACK); listener.knockback(event);
         assertEquals(0.4, event.getKnockback().getY(), 0); assertEquals(1, listener.nativeHandled());
     }
+    @Test public void modernSyncFollowsRecipientToggleWithoutCachingOrChangingHorizontalForce() {
+        var enabled = new java.util.concurrent.atomic.AtomicBoolean(true);
+        when(tracker.context(eq(victim), any(), anyString(), anyBoolean())).thenAnswer(call ->
+                KnockbackMathTest.hit(HitType.MELEE, true, false, false, 1, call.getArgument(3)));
+        settings = new Settings(true, false, true, true, Set.of(), Map.of("default", KnockbackMathTest.profile(
+                "native.enabled", true, "vertical.ground", .5, "horizontal.ground", .95)), Map.of(), Map.of());
+        when(victim.getVelocity()).thenReturn(new Vector(0, -.0784, 0));
+        listener = new KnockbackListener(() -> settings, players, tracker, mode -> true, null, null,
+                p -> { assertSame(victim, p); return enabled.get(); });
+        for (boolean participates : new boolean[]{true, false, true}) {
+            enabled.set(participates);
+            var event = nativeEvent(EntityKnockbackEvent.Cause.ENTITY_ATTACK);
+            event.setKnockback(new Vector(.4, .4392, 0));
+            listener.knockback(event);
+            Vector sent = victim.getVelocity().clone().add(event.getKnockback());
+            assertEquals(.38, sent.getX(), 1e-7);
+            assertEquals(participates ? .3608 : .1608, sent.getY(), 1e-7);
+        }
+        verify(victim, never()).setVelocity(any());
+    }
+    @Test public void modernSyncLookupSkipsOtherPoliciesAndClassicItemExceptions() {
+        when(tracker.context(eq(victim), any(), anyString(), anyBoolean())).thenAnswer(call ->
+                KnockbackMathTest.hit(HitType.MELEE, true, false, false, 1, call.getArgument(3)));
+        settings = new Settings(true, false, true, false, Set.of(), settings.profiles(), Map.of(), Map.of());
+        java.util.function.Predicate<Player> unexpected = p -> { throw new AssertionError("Unrelated sync lookup"); };
+        listener = new KnockbackListener(() -> settings, players, tracker, mode -> true, null, null, unexpected);
+        var beforeSync = event();
+        listener.knockback(beforeSync);
+        assertEquals(.9, beforeSync.getKnockback().getY(), 1e-12);
+        var classic = modernItems("MACE");
+        weaponHit(HitType.MACE, "MACE");
+        listener = new KnockbackListener(() -> settings, players, tracker, mode -> mode == CombatMode.CLASSIC, classic, null, unexpected);
+        var exception = event();
+        listener.knockback(exception);
+        assertEquals(.3, exception.getKnockback().getY(), 0);
+    }
     @Test public void scopedRodSupportsSourceLessNativeEvent() {
         enableNative();
         when(tracker.context(eq(victim), any(), anyString(), anyBoolean()))

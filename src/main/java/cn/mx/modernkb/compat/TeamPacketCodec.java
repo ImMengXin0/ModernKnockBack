@@ -1,5 +1,6 @@
 package cn.mx.modernkb.compat;
 
+import cn.mx.modernkb.config.Settings;
 import io.netty.channel.Channel;
 import java.lang.reflect.*;
 import java.util.*;
@@ -42,7 +43,10 @@ final class TeamPacketCodec {
         };
     }
 
-    TeamPacketCodec() throws ReflectiveOperationException {
+    private final SwordBlockPackets swords;
+    TeamPacketCodec() throws ReflectiveOperationException { this(null); }
+    TeamPacketCodec(SwordBlockPackets swords) throws ReflectiveOperationException {
+        this.swords = swords;
         packetConstructor.setAccessible(true); method.setAccessible(true);
         for (String property : List.of("DisplayName", "PlayerPrefix", "PlayerSuffix", "Color", "NametagVisibility", "Options")) {
             String component = property.equals("NametagVisibility") ? "nameTagVisibility"
@@ -104,15 +108,20 @@ final class TeamPacketCodec {
     }
     List<Object> transform(Object value, CollisionTeams<Object> state, boolean classic, int selfEntityId,
                            boolean legacyHitEffects) throws ReflectiveOperationException {
+        return transform(value, state, classic, selfEntityId, legacyHitEffects, null);
+    }
+    List<Object> transform(Object value, CollisionTeams<Object> state, boolean classic, int selfEntityId,
+                           boolean legacyHitEffects, Settings swordSettings) throws ReflectiveOperationException {
         if (classic && effects.matches(value, legacyHitEffects)) return List.of();
         if (bundle.isInstance(value)) {
             var output = new ArrayList<Object>();
             for (Object child : (Iterable<?>) children.invoke(value))
-                output.addAll(transform(child, state, classic, selfEntityId, legacyHitEffects));
+                output.addAll(transform(child, state, classic, selfEntityId, legacyHitEffects, swordSettings));
             if (classic && output.isEmpty()) return List.of();
             return List.of(bundleConstructor.newInstance(output));
         }
         if (classic) value = hurtAnimation.transform(value, selfEntityId);
+        if (classic && swordSettings != null && swords != null) value = swords.transform(value, swordSettings);
         var decoded = decode(value);
         if (decoded == null) return List.of(value);
         var output = new ArrayList<Object>();

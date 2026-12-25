@@ -1,5 +1,6 @@
 package cn.mx.modernkb.compat;
 
+import cn.mx.modernkb.combat.ClassicDefence;
 import cn.mx.modernkb.combat.CombatTracker;
 import cn.mx.modernkb.config.*;
 import io.netty.channel.*;
@@ -11,6 +12,7 @@ import java.util.function.Consumer;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
+import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.player.*;
 import org.bukkit.plugin.Plugin;
 
@@ -21,6 +23,7 @@ public final class ClientCollisions implements Listener, AutoCloseable {
     private final Supplier<Settings> settings;
     private final PlayerStore players;
     private final TeamPacketCodec codec;
+    private final boolean predictsSwords;
     private final Map<UUID, Overlay> connections = new ConcurrentHashMap<>();
     private volatile boolean closed;
     private final MotionWriteProbe probe;
@@ -29,22 +32,59 @@ public final class ClientCollisions implements Listener, AutoCloseable {
         this(plugin, settings, players, null);
     }
     public ClientCollisions(Plugin plugin, Supplier<Settings> settings, PlayerStore players, MotionWriteProbe probe) throws ReflectiveOperationException {
-        this.probe = probe;
-        this.plugin = plugin; this.settings = settings; this.players = players; codec = new TeamPacketCodec();
+        this(plugin, settings, players, probe, null);
     }
-    record View(boolean classic, boolean legacyHitEffects, boolean timelyVelocity) {
+    public ClientCollisions(Plugin plugin, Supplier<Settings> settings, PlayerStore players, MotionWriteProbe probe,
+                            ClassicDefence defence) throws ReflectiveOperationException {
+        this.probe = probe;
+        this.plugin = plugin; this.settings = settings; this.players = players;
+        var swords = SwordBlockPackets.forServer(plugin, defence);
+        predictsSwords = swords != null;
+        codec = new TeamPacketCodec(swords);
+    }
+    record View(boolean classic, boolean legacyHitEffects, boolean timelyVelocity, Settings swordSettings) {
+        View(boolean classic, boolean legacyHitEffects, boolean timelyVelocity) { this(classic, legacyHitEffects, timelyVelocity, null); }
         View(boolean classic, boolean legacyHitEffects) { this(classic, legacyHitEffects, classic); }
     }
     private View view(UUID id) {
         Settings config = settings.get();
         boolean active = !closed && config.enabled() && !players.get(id).excluded();
-        return new View(active && config.classicEnabled(), config.classic().legacyHitEffects(), active);
+        boolean classic = active && config.classicEnabled();
+        return new View(classic, config.classic().legacyHitEffects(), active,
+                predictsSwords && classic && config.classic().defence().swordBlocking() ? config : null);
+    }
+    private void refreshSwords(Player player, Overlay overlay) {
+        boolean enabled = view(player.getUniqueId()).swordSettings() != null;
+        if (!enabled && !overlay.previewing) return;
+        overlay.previewing = enabled;
+        // Only lifecycle changes / menu returns need a resync. Normal use and release use the native packets.
+        for (int i = 0; i < 9; i++) {
+            var stack = player.getInventory().getItem(i);
+            if (stack != null && stack.getType().name().endsWith("_SWORD")) {
+                player.updateInventory();
+                break;
+            }
+        }
+    }
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void closeMenu(InventoryCloseEvent event) {
+        if (!predictsSwords || !(event.getPlayer() instanceof Player player)) return;
+        Overlay overlay = connections.get(player.getUniqueId());
+        if (overlay == null || !overlay.previewing) return;
+        player.getScheduler().run(plugin, task -> {
+            if (!closed && connections.get(player.getUniqueId()) == overlay) refreshSwords(player, overlay);
+        }, null);
     }
     public void reconcile(Player player) {
         if (closed || !CombatTracker.owns(player)) return;
         UUID id = player.getUniqueId();
         Overlay existing = connections.get(id);
-        if (existing != null) { existing.selfEntityId(player.getEntityId()); existing.refresh(); return; }
+        if (existing != null) {
+            existing.selfEntityId(player.getEntityId());
+            existing.refresh();
+            refreshSwords(player, existing);
+            return;
+        }
         try {
             Channel channel = codec.channel(player);
             var state = new CollisionTeams<Object>(player.getName(), "mkb" + UUID.randomUUID().toString().replace("-", "").substring(0, 13),
@@ -59,6 +99,10 @@ public final class ClientCollisions implements Listener, AutoCloseable {
                 channel.pipeline().addBefore("packet_handler", HANDLER, overlay);
                 overlay.update(channel.pipeline().context(overlay));
             });
+            // The login inventory can precede pipeline installation.
+            if (predictsSwords) player.getScheduler().run(plugin, task -> {
+                if (!closed && connections.get(id) == overlay) refreshSwords(player, overlay);
+            }, null);
         } catch (ReflectiveOperationException ex) { throw new IllegalStateException("Cannot install classic client collision rules", ex); }
     }
     public void refreshAll() {
@@ -80,6 +124,10 @@ public final class ClientCollisions implements Listener, AutoCloseable {
     }
     @Override public void close() {
         closed = true;
+        if (predictsSwords) for (Player player : Bukkit.getOnlinePlayers()) {
+            Overlay overlay = connections.get(player.getUniqueId());
+            if (overlay != null && overlay.previewing && CombatTracker.owns(player)) refreshSwords(player, overlay);
+        }
         connections.values().forEach(Overlay::remove); connections.clear();
     }
     static final class Overlay extends ChannelDuplexHandler {
@@ -89,6 +137,7 @@ public final class ClientCollisions implements Listener, AutoCloseable {
         private final Supplier<View> view;
         private final Consumer<String> warning;
         private volatile int selfEntityId;
+        private volatile boolean previewing;
         Overlay(Channel channel, CollisionTeams<Object> state, TeamPacketCodec codec, BooleanSupplier active, Consumer<String> warning) {
             this(channel, state, codec, active, warning, -1);
         }
@@ -183,7 +232,9 @@ public final class ClientCollisions implements Listener, AutoCloseable {
             // One immutable settings snapshot for this packet and every child of a bundle.
             View current = view.get();
             update(context, current.classic());
-            var output = codec.transform(message, state, current.classic(), selfEntityId, current.legacyHitEffects());
+            var output = current.swordSettings() == null
+                    ? codec.transform(message, state, current.classic(), selfEntityId, current.legacyHitEffects())
+                    : codec.transform(message, state, true, selfEntityId, current.legacyHitEffects(), current.swordSettings());
             if (output.isEmpty()) {
                 // Dropped packets still need a completed write promise; otherwise the
                 // connection's completion listeners can wait forever for a hidden effect.

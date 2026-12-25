@@ -3,6 +3,7 @@ package cn.mx.modernkb.combat;
 import cn.mx.modernkb.api.*;
 import cn.mx.modernkb.compat.LeafVelocityDispatch;
 import cn.mx.modernkb.config.KnockbackProfile;
+import cn.mx.modernkb.config.Settings;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -39,6 +40,19 @@ public final class CombatWarmup {
                 NativeKnockbackMath.calculate(impulse, before, 0.4, hit, profile);
                 HitClassifier.cause("ENTITY_ATTACK", HitClassifier.weapon("IRON_SWORD"));
             }
+        }
+    }
+
+    /** The stock default profile has native mode off; exercise the actual Modern melee calculation too. */
+    public static void prepareModern(Settings settings) {
+        if (settings.mode() != CombatMode.MODERN || !settings.enabled()) return;
+        UUID id = new UUID(0, 0);
+        for (boolean ground : new boolean[]{true, false}) {
+            var hit = new HitContext(id, id, id, HitType.MELEE, CombatantKind.PLAYER, CombatantKind.PLAYER,
+                    "ENTITY_ATTACK", ground, true, false, 1, false);
+            var profile = settings.profiles().get(settings.select(hit, "default"));
+            if (profile == null || !profile.enabled() || !profile.nativeSettings().enabled()) return;
+            NativeKnockbackMath.calculate(new Vector(.3, ground ? .44 : 0, 0), new Vector(.2, -.08, 0), .4, hit, profile);
         }
     }
 

@@ -1,5 +1,6 @@
 package cn.mx.modernkb.combat;
 
+import cn.mx.modernkb.api.CombatMode;
 import cn.mx.modernkb.api.HitType;
 import cn.mx.modernkb.config.Settings;
 import cn.mx.modernkb.config.PlayerStore;
@@ -21,12 +22,17 @@ final class ClassicProjectileDelivery {
     private final ConcurrentHashMap<UUID, Sample> samples = new ConcurrentHashMap<>();
 
     void record(EntityKnockbackEvent event, HitType type, Settings config) {
-        if (type != HitType.ARROW && type != HitType.CROSSBOW && type != HitType.TRIDENT) return;
-        if (!(event.getEntity() instanceof Player p) || !(event instanceof EntityPushedByEntityAttackEvent by)
-                || !(by.getPushedBy() instanceof AbstractArrow arrow) || !p.hasGravity() || p.isFlying()
+        // A scoped Modern hook contact uses LivingEntity.knockback without damaging the player.
+        // The last damage may be null. Keep its identity solely to invalidate the sample on a new hit.
+        boolean hook = type == HitType.FISHING_ROD && config.mode() == CombatMode.MODERN
+                && event.getCause() == EntityKnockbackEvent.Cause.UNKNOWN;
+        if (!hook && type != HitType.ARROW && type != HitType.CROSSBOW && type != HitType.TRIDENT) return;
+        if (!(event.getEntity() instanceof Player p) || !p.hasGravity() || p.isFlying()
                 || p.isInWater() || p.isInLava() || p.isClimbing() || p.isGliding() || p.isInsideVehicle()) return;
         var damage = p.getLastDamageCause();
-        if (damage == null || damage.isCancelled() || damage.getDamageSource().getDirectEntity() != arrow) return;
+        if (!hook && (!(event instanceof EntityPushedByEntityAttackEvent by)
+                || !(by.getPushedBy() instanceof AbstractArrow arrow) || damage == null || damage.isCancelled()
+                || damage.getDamageSource().getDirectEntity() != arrow)) return;
         var gravity = p.getAttribute(Attribute.GRAVITY);
         if (gravity == null) return;
         double drag = .91F;
@@ -40,7 +46,8 @@ final class ClassicProjectileDelivery {
     Vector consume(PlayerVelocityEvent event, Settings config, PlayerStore players) {
         var player = event.getPlayer();
         var s = samples.remove(player.getUniqueId());
-        if (s == null || s.config != config || players.get(player.getUniqueId()).excluded() || event.isCancelled() || s.event.isCancelled() || s.damage.isCancelled()
+        if (s == null || s.config != config || players.get(player.getUniqueId()).excluded() || event.isCancelled() || s.event.isCancelled()
+                || (s.damage != null && s.damage.isCancelled())
                 || player.getLastDamageCause() != s.damage || Integer.compareUnsigned(player.getTicksLived() - s.tick, 1) > 0) return null;
         Vector target = s.before.clone().add(s.event.getKnockback());
         Vector current = player.getVelocity();

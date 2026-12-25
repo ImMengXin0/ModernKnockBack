@@ -7,9 +7,11 @@ import io.papermc.paper.event.entity.EntityKnockbackEvent;
 import io.papermc.paper.event.entity.EntityPushedByEntityAttackEvent;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
 import org.bukkit.event.*;
 import org.bukkit.util.Vector;
 
@@ -17,7 +19,8 @@ public final class KnockbackListener implements Listener {
     private final Supplier<Settings> settings;
     private final PlayerStore players;
     private final CombatTracker tracker;
-    private final BooleanSupplier sync;
+    private final Predicate<CombatMode> sync;
+    private final Predicate<Player> syncParticipant;
     private final ClassicCombat classic;
     private final KnockbackProfiler profiler;
     private final LongAdder handled = new LongAdder();
@@ -32,7 +35,12 @@ public final class KnockbackListener implements Listener {
     }
     public KnockbackListener(Supplier<Settings> settings, PlayerStore players, CombatTracker tracker, BooleanSupplier sync,
                              ClassicCombat classic, KnockbackProfiler profiler) {
+        this(settings, players, tracker, mode -> sync.getAsBoolean(), classic, profiler, player -> true);
+    }
+    public KnockbackListener(Supplier<Settings> settings, PlayerStore players, CombatTracker tracker, Predicate<CombatMode> sync,
+                             ClassicCombat classic, KnockbackProfiler profiler, Predicate<Player> syncParticipant) {
         this.settings = settings; this.players = players; this.tracker = tracker; this.sync = sync;
+        this.syncParticipant = syncParticipant;
         this.classic = classic;
         this.profiler = profiler;
     }
@@ -46,14 +54,17 @@ public final class KnockbackListener implements Listener {
         if (preference.excluded()) return;
         HitContext context = tracker.context(victim,
                 event instanceof EntityPushedByEntityAttackEvent attack ? attack.getPushedBy() : null,
-                event.getCause().name(), config.mode() == CombatMode.MODERN && config.preserveSyncY() && sync.getAsBoolean());
+                event.getCause().name(), config.mode() == CombatMode.MODERN && config.preserveSyncY() && sync.test(config.mode()));
+        // Only real PvP melee can delegate Y. Resolve the recipient after classification, never for a projectile or bot.
+        if (config.mode() == CombatMode.MODERN && context.syncOwnsVertical()
+                && victim instanceof Player player && !syncParticipant.test(player)) context = context.withSyncVertical(false);
         if (config.classicEnabled() && classic != null && classic.isNativeThrowable(event)) context = context.asClassicThrowable();
         Settings combat = config.combatSettings(context);
         boolean modernItem = combat != config;
         if (modernItem) {
             if (classic != null) classic.releaseVelocity(victim);
             if (!combat.enabled()) return;
-            context = context.withSyncVertical(combat.preserveSyncY() && sync.getAsBoolean() && context.type().melee()
+            context = context.withSyncVertical(combat.preserveSyncY() && sync.test(config.mode()) && context.type().melee()
                     && context.attackerKind() == CombatantKind.PLAYER && context.victimKind() == CombatantKind.PLAYER);
         }
         Vector original = event.getKnockback();
@@ -84,13 +95,30 @@ public final class KnockbackListener implements Listener {
         event.setKnockback(result);
         if (profiler != null) profiler.applied(event, result);
         if (legacy != null) classic.prepare(event, context, config, legacy);
-        if (classic != null && combat.classicEnabled()) classic.recordRangedDelivery(event, context, combat);
+        // The existing tracker guard validates the actual three-axis step, damage identity and tick.
+        // Enable it for old Modern cores too. Never opt Classic's Modern weapon exceptions into it.
+        if (classic != null && (combat.classicEnabled() || config.mode() == CombatMode.MODERN
+                && needsRangedGuard(context))) classic.recordRangedDelivery(event, context, combat);
         handled.increment();
         if (calculation.nativeApplied()) nativeHandled.increment();
         else if (legacy == null && profile.nativeSettings().enabled()) {
             nativeFallbacks.increment();
             if (!calculation.fallbackReason().equals("unsupported-event")) nativeMismatches.increment();
         }
+    }
+    private static boolean needsRangedGuard(HitContext hit) {
+        boolean ranged = switch (hit.type()) {
+            case ARROW, CROSSBOW, TRIDENT -> true;
+            // A source-less withHitType call identifies the attacker as the source, not a hook.
+            case FISHING_ROD -> hit.source() != null && hit.attacker() != null && !hit.source().equals(hit.attacker());
+            default -> false;
+        };
+        if (!ranged) return false;
+        // 26.4 (MC-297196) synchronizes before the next movement step. A Via client doesn't change the server tick.
+        return switch (Bukkit.getMinecraftVersion()) {
+            case "1.21.11", "26.1", "26.1.1", "26.1.2", "26.2", "26.3" -> true;
+            default -> false;
+        };
     }
     public long handled() { return handled.sum(); }
     public long nativeHandled() { return nativeHandled.sum(); }

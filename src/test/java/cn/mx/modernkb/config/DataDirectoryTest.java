@@ -9,6 +9,29 @@ import static org.junit.Assert.*;
 public class DataDirectoryTest {
     @Rule public TemporaryFolder temporary = new TemporaryFolder();
 
+    @Test public void upgradeFromSuffixedNamePreservesTheWholeTreeAcrossRestarts() throws Exception {
+        Path old = temporary.newFolder("ModernKnockBack-SHAPSHOT").toPath();
+        Path current = old.resolveSibling("ModernKnockBack");
+        var files = java.util.List.of("mode.yml", "players.yml", "modern/profiles.yml", "classic/item.yml",
+                "classic/combat.yml", "profiler/kb-test.html");
+        for (String file : files) {
+            Files.createDirectories(old.resolve(file).getParent());
+            Files.writeString(old.resolve(file), "custom: " + file);
+        }
+        assertTrue(DataDirectory.migrateLegacy(current));
+        assertFalse(Files.exists(old));
+        assertFalse(DataDirectory.migrateLegacy(current));
+        for (String file : files) assertEquals("custom: " + file, Files.readString(current.resolve(file)));
+    }
+    @Test public void existingInstallationWinsWhenBothNamesHaveSettings() throws Exception {
+        Path old = temporary.newFolder("ModernKnockBack-SHAPSHOT").toPath();
+        Path current = temporary.newFolder("ModernKnockBack").toPath();
+        Files.writeString(old.resolve("mode.yml"), "mode: classic\n");
+        Files.writeString(current.resolve("mode.yml"), "mode: modern\n");
+        assertFalse(DataDirectory.migrateLegacy(current));
+        assertEquals("mode: classic\n", Files.readString(old.resolve("mode.yml")));
+        assertEquals("mode: modern\n", Files.readString(current.resolve("mode.yml")));
+    }
     @Test public void movesAllLegacySettingsWithoutChangingContent() throws Exception {
         Path previous = temporary.getRoot().toPath().resolve("old-name");
         Path current = previous.resolveSibling("new-name");

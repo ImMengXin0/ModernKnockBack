@@ -1,4 +1,4 @@
-# ModernKnockBack-SHAPSHOT 4.1.0
+# ModernKnockBack 4.3.0-SHOPSHOT
 
 Minecraft 1.21.11（Java 21）及 26.1–26.4（Java 25） [下载最新正式版](https://github.com/ImMengXin0/ModernKnockBack/releases/latest)
 
@@ -6,7 +6,7 @@ Minecraft 1.21.11（Java 21）及 26.1–26.4（Java 25） [下载最新正式�
 
 ## 安装
 
-### 推荐：AutoLoader 自动更新
+### AutoLoader 自动更新（兼容包）
 
 [下载 AutoLoader 1.1.0](https://raw.githubusercontent.com/ImMengXin0/ModernKnockBack/refs/heads/feature/plugins-autoloader/tools/loader/dist/ModernKnockBack-Loader.jar) · [使用说明](tools/loader/README.md) · [校验文件](tools/loader/dist/SHA256SUMS.txt)
 
@@ -16,7 +16,7 @@ Minecraft 1.21.11（Java 21）及 26.1–26.4（Java 25） [下载最新正式�
 
 ### 手动安装
 
-也可以从 [Releases](https://github.com/ImMengXin0/ModernKnockBack/releases) 下载对应版本的插件 JAR，停服后放到 `plugins`，确保只有一份 ModernKnockBack。
+停服后用 `ModernKnockBack-4.3.0-SHOPSHOT.jar` 替换旧版，在 `plugins/` 中只保留一份本体，不与 Loader 同时安装。重启后执行 `/version ModernKnockBack` 核对版本。Loader 1.1.0 只识别旧名称和纯数字版本，因此单独使用 `mvn -Ploader package` 构建的兼容包。
 
 ## 命令
 
@@ -43,7 +43,7 @@ Minecraft 1.21.11（Java 21）及 26.1–26.4（Java 25） [下载最新正式�
 
 ## 配置结构
 
-服务器配置位于 `plugins/ModernKnockBack-SHAPSHOT/`。从旧版升级时，替换 JAR 并重启，插件会将原 `plugins/ModernKnockBack/` 配置迁入空的新目录。
+手动安装包的配置目录为 `plugins/ModernKnockBack/`。首次升级时，如果该目录不存在或为空，插件会将旧目录 `plugins/ModernKnockBack-SHAPSHOT/` 整体迁入，保留两套模式配置、玩家设置与历史报告。若两个目录都有内容，优先读取当前目录，不合并或覆盖旧目录。Loader 兼容包沿用旧目录。
 
 | 文件 | 用途 |
 |---|---|
@@ -70,7 +70,7 @@ Classic 报告会记录 `combat.yml` 的全部参数，包括 `damage`、`defenc
 | `affect-other-living-entities` | 是否修改普通生物 KB。`false` 时玩家和已识别 Bot 仍可处理。 |
 | `respect-player-profile` | 是否优先采用玩家手动分配的非 `default` profile。精确 `matchups` 仍优先。 |
 | `bot-metadata` | Bukkit metadata 名称列表。实体匹配任一名称时识别为 Bot；API 的 Bot 标记可覆盖此判断。 |
-| `compatibility.knockbacksync` | `preserve-y` 或 `before-sync`。Modern 默认 `preserve-y`：真实玩家近战的 Y 分量留给 KnockbackSync；`before-sync` 允许先写入完整向量，但后续同步仍可能改写 Y。KBS Bukkit `1.3.6-dev-b142` 全局同步关闭时，Modern 按未启用同步处理；开启时会在插件启动阶段预热 KBS 的方块状态映射。Classic 默认 `before-sync`，并由 `combat.yml` 的速度保护控制最终速度事件。 |
+| `compatibility.knockbacksync` | `preserve-y` 或 `before-sync`。Modern 默认 `preserve-y`：真实玩家近战的 Y 分量留给 KnockbackSync；`before-sync` 允许先写入完整向量，但后续同步仍可能改写 Y。KBS Bukkit `1.3.6-dev-b142` / `b143` 全局或受击者个人同步关闭时，Modern 按本服 Y 参数计算；重新开启即时生效。其他版本按插件启用状态兼容。Classic 默认 `before-sync`，并由 `combat.yml` 的速度保护控制最终速度事件。 |
 | `profiles` | 击打类型到 `profiles.yml` profile 名称的映射。默认包括 `melee`、`bot-melee`、`arrow`、`crossbow`、`trident`、`mace`、`spear`、`sweep`、`shield-block`、`fishing-rod`、`wind-charge`、`explosion`、`crystal`、`tnt`、`regularity`、`grim-reaper`、`other-projectile`、`damage`、`unknown`。 |
 | `matchups` | 可选的精确覆盖，格式为 `<击打类型>.<攻击者类别>.<受击者类别>: <profile>`。类别是 `player`、`bot`、`other`、`unknown`；例如 `arrow.player.bot: arrow_to_bot`。目标 profile 必须已定义。 |
 
@@ -172,7 +172,8 @@ utilities:
 
 | 参数 | 含义 |
 |---|---|
-| `sword-blocking` / `shield-reduction` | 右键主手剑格挡或调整盾牌减伤；可格挡的伤害剩余 `(原伤害 - 1) / 2`，最低为 0。不覆盖自定义格挡组件。 |
+| `sword-blocking` | 右键主手剑举剑减速。可格挡的伤害在护甲计算前降为 `(原伤害 + 1) / 2`，原伤害 ≤ 1 时保持原值。长按仍会正常受击和击退，松开右键后可出刀。 |
+| `shield-reduction` | 单独调整盾牌：可格挡的伤害剩余 `(原伤害 - 1) / 2`，最低为 0。保留原生盾牌格挡机制。两个开关均不覆盖自定义格挡组件。 |
 | `disable-offhand` | 限制副手交换、交互、食用、射击及副手图腾，不删除原有物品。 |
 | `limit-reach` | 默认关闭，沿用 3.9.0 的原生命中判定。开启后只在原生攻击请求上额外检查距离：攻击者眼睛到目标碰撞箱最近点，生存 / 创造上限 `survival-reach` / `creative-reach` 默认 3 / 4 格。`hitbox-margin` 默认 0.1 格，只在计算时对各面放宽，不改变实体大小或补发攻击。攻击双方任一玩家被排除、主手属于 `modern-items` 时均跳过。 |
 | `change-pearl-cooldown` | 启用后，`pearl-cooldown-ticks` 替代末影珍珠的使用冷却（0–12000，默认 0）。 |
@@ -199,6 +200,8 @@ utilities:
 ### `modern/profiles.yml`
 
 Modern 普通模式调整原生 KB 增量：最终速度由原有速度和击退增量组成。倍率 `1.0` 保持原值；这些倍率不是击退距离。
+
+1.21.11～26.3 核心：箭、弩箭、三叉戟和鱼钩碰撞若在首次同步前恰好多算一步普通阻力与重力，自动恢复该次命中的目标速度。26.4 沿用核心同步。判断依据是服务器物理，不按客户端版本或 Ping 加力。详见[原生公式与发送校验](docs/NATIVE-KB.md)。
 
 | 参数 | 含义 |
 |---|---|

@@ -32,6 +32,7 @@ public final class ModernKnockbackPlugin extends JavaPlugin implements ModernKno
     private SyncCompatibility sync;
     private ModeFiles modes;
     private ClassicCombat classic;
+    private ClassicDefence defence;
     private PlayerPushRules pushing;
     private ClientCollisions collisions;
     private KnockbackGui gui;
@@ -45,8 +46,7 @@ public final class ModernKnockbackPlugin extends JavaPlugin implements ModernKno
                 throw new IllegalStateException("Unsupported Minecraft version: " + Bukkit.getMinecraftVersion());
             if (Bukkit.getPluginManager().getPlugin("KnockbackManager") != null)
                 throw new IllegalStateException("Remove the legacy KnockbackManager from this server to avoid double modification");
-            if (DataDirectory.migrate(getDataPath().resolveSibling("ModernKnockBack"), getDataPath())
-                    || DataDirectory.migrate(getDataPath().resolveSibling("ModernKnockback"), getDataPath()))
+            if (DataDirectory.migrateLegacy(getDataPath()))
                 getLogger().info("Preserved existing configuration in " + getDataPath());
             modes = new ModeFiles(getDataPath(), message -> getLogger().info(message));
             modes.initialize();
@@ -54,6 +54,7 @@ public final class ModernKnockbackPlugin extends JavaPlugin implements ModernKno
             players = new PlayerStore(getDataPath().resolve("players.yml"));
             validateAssignments(settings);
             CombatWarmup.prepare(settings.profiles().get("default"));
+            CombatWarmup.prepareModern(settings);
             tracker = new CombatTracker(this, () -> settings);
             sync = new SyncCompatibility(); sync.refresh();
             LeafVelocityDispatch.initialize();
@@ -65,9 +66,10 @@ public final class ModernKnockbackPlugin extends JavaPlugin implements ModernKno
             pushing = new PlayerPushRules(this, () -> settings, players);
             gui = new KnockbackGui(this, () -> settings, this::editGuiProfile);
             profiler = new KnockbackProfiler(this, () -> settings, players, tracker, this::profilerCounters, sync::status, ownEffects);
-            collisions = new ClientCollisions(this, () -> settings, players, profiler);
-            if (ownEffects) Bukkit.getPluginManager().registerEvents(new ClassicDefence(this, () -> settings, players), this);
-            knockback = new KnockbackListener(() -> settings, players, tracker, sync::active, classic, profiler);
+            defence = ownEffects ? new ClassicDefence(this, () -> settings, players) : null;
+            collisions = new ClientCollisions(this, () -> settings, players, profiler, defence);
+            if (defence != null) Bukkit.getPluginManager().registerEvents(defence, this);
+            knockback = new KnockbackListener(() -> settings, players, tracker, sync::active, classic, profiler, sync::participates);
             var motion = new ThrowableMotion();
             rods = new RodListener(this, () -> settings, players, tracker, classic, RodCollision.forServer(), motion, RodSwing.forServer(this));
             var throwableLaunch = new ClassicThrowableLaunch(this, () -> settings, players, motion);
@@ -119,6 +121,8 @@ public final class ModernKnockbackPlugin extends JavaPlugin implements ModernKno
         }
     }
     private void refreshCombat() {
+        if (defence != null) defence.prepareSwords();
+        CombatWarmup.prepareModern(settings);
         if (profiler != null) profiler.configurationChanged(settings);
         tracker.clear();
         rods.reset();

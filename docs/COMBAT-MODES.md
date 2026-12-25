@@ -5,7 +5,7 @@
 ## 目录与升级
 
 ```text
-plugins/ModernKnockBack-SHAPSHOT/
+plugins/ModernKnockBack/
   mode.yml                 # 当前模式；成功切换后保存，重启继续使用
   players.yml              # 原有玩家 profile/exclude 数据
   classic/
@@ -18,7 +18,7 @@ plugins/ModernKnockBack-SHAPSHOT/
     profiles.yml           # 高版本增量/native 向量及鱼竿参数
 ```
 
-首次升级将数据目录根部的 config.yml、profiles.yml 复制到缺失的 modern 同名文件，保留已有调参；原文件保留，此后实际读取模式目录。classic 缺失文件自动生成，已存在的文件不覆盖。全新安装默认 modern，采用 responsive-pvp 起点。源码中的配置模板统一位于 src/main/resources/classic/ 和 src/main/resources/modern/，服务器实际使用 plugins/ModernKnockBack-SHAPSHOT/ 内的模式目录。
+首次升级将数据目录根部的 config.yml、profiles.yml 复制到缺失的 modern 同名文件，保留已有调参；原文件保留，此后实际读取模式目录。classic 缺失文件自动生成，已存在的文件不覆盖。全新安装默认 modern，采用 responsive-pvp 起点。源码中的配置模板统一位于 src/main/resources/classic/ 和 src/main/resources/modern/，手动安装包使用 `plugins/ModernKnockBack/` 内的模式目录。旧版 `plugins/ModernKnockBack-SHAPSHOT/` 仅在新目录缺失或为空时整体迁入。
 
 启动读取当前模式、切换读取目标模式以及重载当前模式时，自动补齐 config.yml、profiles.yml、classic/combat.yml、classic/item.yml 中缺失的内置项。Classic 的物品例外非空时，也同时加载 Modern 配置作为依赖。已有值、个人分配和自定义 profile 保留；普通 profile 继续继承 defaults，classic 的 fishing_rod 补出独立段并保留原有显式继承值。校验整套候选配置通过后再备份、写回，原文备份在 backups/。无缺项时不写文件；坏配置仍拒绝。详见 [自动补全规则](CONFIG-COMPLETION.md)。
 
@@ -117,7 +117,7 @@ modern 读取 modern/config.yml 的 preserve-y 策略，蓄力、附魔、抗性
 
 MKB 通过 softdepend 在 KBS 后注册，以 HIGHEST 完成本次保护，不更改 KBS 文件或全局启用状态。stop_sprint 的客户端状态路径只在 classic 生效；jump reset 只在 classic 的近战向量中生效。不同 ping 使用相同推力和受击窗口，按服务器已收到的有效状态处理；不补造命中或回溯移动。技巧关系、验证边界与对打复测见 [Classic 技巧与延迟](CLASSIC-TECHNIQUES.md)。
 
-保护不恢复被取消的速度事件。其他插件若在 MONITOR 或发包阶段强行覆盖，仍可能改变结果。此版本未进行真实 KBS 联机对战，需在目标构建验收；Folia 需搭配支持 Folia 的 KBS。
+保护不恢复被取消的速度事件。其他插件若在 MONITOR 或发包阶段强行覆盖，仍可能改变结果。Modern 与 KBS 的联机协议测试见[发送校验](NATIVE-KB.md)，真人手感仍需在目标服验收；Folia 需搭配支持 Folia 的 KBS。
 
 ## Java 接口
 
