@@ -1,4 +1,7 @@
 * text=auto
+LICENSE text eol=lf
+licenses/*.txt text eol=lf
+tools/loader/src/main/resources/META-INF/LICENSE-*.txt text eol=lf
 *.java text eol=lf
 *.md text eol=lf
 *.yml text eol=lf
