@@ -9,7 +9,7 @@ classic 保留固定受击倾斜、Leaf 立即同步第二次速度事件保护�
 2.4.0 同时包含无需配置的 [网络发送优化](NETWORK-DELIVERY.md)：classic / modern 的本人速度和爆炸包及时刷新，减少服务端批量发送等待。保持向量、受击间隔和包顺序；丢包由 TCP 重传，不额外重发 KB。
 
 1. Minecraft 1.21.11 使用 Java 21，26.1–26.4 使用 Java 25。
-2. 把 `ModernKnockBack-4.3.0-SHOPSHOT.jar` 放入服务器 `plugins`，移除旧版本 ModernKnockBack Jar 后正常重启。本插件不依赖旧 KnockbackManager；检测到旧插件同服存在时会拒绝启用，以免叠加修改。
+2. 把 `ModernKnockBack-4.4.0-SHOPSHOT.jar` 放入服务器 `plugins`，移除旧版本 ModernKnockBack Jar 后正常重启。本插件不依赖旧 KnockbackManager；检测到旧插件同服存在时会拒绝启用，以免叠加修改。
 3. 启动后检查 `/mkb status`，编辑当前模式目录 `plugins/ModernKnockBack/modern/` 或 `classic/` 内的配置，用 `/mkb reload` 重载，用 `/kbtest classic` 或 `/kbtest modern` 切换。
 4. 配置错误会拒绝应用，并保留当前已加载配置。启动时配置损坏会明确报错、停止启用，不会生成一份默认配置覆盖损坏文件。
 

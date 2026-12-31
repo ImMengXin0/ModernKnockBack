@@ -9,7 +9,7 @@
     </license>
   </licenses>
   <properties>
-    <revision>4.3.0</revision>
+    <revision>4.4.0</revision>
     <plugin.name>${project.artifactId}</plugin.name>
     <plugin.provides>ModernKnockBack-SHAPSHOT</plugin.provides>
     <build.folder>target</build.folder>

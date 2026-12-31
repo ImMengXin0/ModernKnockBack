@@ -1,4 +1,4 @@
-# ModernKnockBack 4.3.0-SHOPSHOT
+# ModernKnockBack 4.4.0-SHOPSHOT
 
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
@@ -20,7 +20,7 @@ Minecraft 1.21.11（Java 21）及 26.1–26.4（Java 25） [下载最新正式�
 
 ### 手动安装
 
-停服后用 `ModernKnockBack-4.3.0-SHOPSHOT.jar` 替换旧版，在 `plugins/` 中只保留一份本体，不与 Loader 同时安装。重启后执行 `/version ModernKnockBack` 核对版本。Loader 1.1.0 只识别旧名称和纯数字版本，因此单独使用 `mvn -Ploader package` 构建的兼容包。
+停服后用 `ModernKnockBack-4.4.0-SHOPSHOT.jar` 替换旧版，在 `plugins/` 中只保留一份本体，不与 Loader 同时安装。重启后执行 `/version ModernKnockBack` 核对版本。Loader 1.1.0 只识别旧名称和纯数字版本，因此单独使用 `mvn -Ploader package` 构建的兼容包。
 
 ## 命令
 
@@ -85,6 +85,8 @@ Classic 报告会记录 `combat.yml` 的全部参数，包括 `damage`、`defenc
 ### `classic/profiles.yml`
 
 Classic 参数是目标速度值，不是格数。普通默认值：水平 `0.4`、地面 Y `0.36075`、空中 Y `0.24775`、疾跑水平附加 `0.5`、附加 Y `0.1`。可选的高级字段不一定出现在新配置模板中，但可添加到 `defaults` 或单个 profile。
+
+玩家从灵魂沙或蜂蜜块受击离地时，如果第一步仍会受到方块减速，Classic 会短暂提高移动效率，3 tick 后移除。灵魂疾行已完全抵消减速或第一步已离开减速范围时不叠加。此处理无需配置，不改变冰面滑度、黏液块弹跳和正常行走时的方块减速。
 
 | 参数 | 含义 |
 |---|---|

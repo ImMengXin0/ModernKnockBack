@@ -9,6 +9,7 @@ import cn.mx.modernkb.compat.ThrowableMotion;
 import cn.mx.modernkb.compat.RodCollision;
 import cn.mx.modernkb.compat.ClientCollisions;
 import cn.mx.modernkb.compat.LeafVelocityDispatch;
+import cn.mx.modernkb.compat.MovementEfficiencySync;
 import cn.mx.modernkb.config.*;
 import cn.mx.modernkb.gui.KnockbackGui;
 import cn.mx.modernkb.rod.RodListener;
@@ -61,7 +62,8 @@ public final class ModernKnockbackPlugin extends JavaPlugin implements ModernKno
             boolean ownEffects = Bukkit.getPluginManager().getPlugin("OldCombatMechanics") == null;
             if (ownEffects) Bukkit.getPluginManager().registerEvents(new ClassicConsumables(() -> settings, players), this);
             else getLogger().info("OldCombatMechanics detected; skipping Classic consumables, damage, defence and utilities rules");
-            classic = new ClassicCombat(this, () -> settings, players, tracker, RodVelocity.forServer(), ownEffects);
+            classic = new ClassicCombat(this, () -> settings, players, tracker, RodVelocity.forServer(), ownEffects,
+                    MovementEfficiencySync.forServer(this));
             if (ownEffects) Bukkit.getPluginManager().registerEvents(new ClassicDamage(() -> settings, players), this);
             pushing = new PlayerPushRules(this, () -> settings, players);
             gui = new KnockbackGui(this, () -> settings, this::editGuiProfile);

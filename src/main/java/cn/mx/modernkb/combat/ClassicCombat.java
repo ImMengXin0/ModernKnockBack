@@ -4,6 +4,7 @@ import cn.mx.modernkb.api.*;
 import cn.mx.modernkb.config.*;
 import cn.mx.modernkb.compat.RodVelocity;
 import cn.mx.modernkb.compat.LeafVelocityDispatch;
+import cn.mx.modernkb.compat.MovementEfficiencySync;
 import cn.mx.modernkb.rod.ClassicRodContact;
 import com.destroystokyo.paper.event.player.PlayerJumpEvent;
 import io.papermc.paper.event.entity.EntityKnockbackEvent;
@@ -138,6 +139,7 @@ public final class ClassicCombat implements Listener {
     private final Map<UUID, Hit> hits = new ConcurrentHashMap<>();
     private final Map<UUID, Ground> grounds = new ConcurrentHashMap<>();
     private final ClassicProjectileDelivery rangedDelivery = new ClassicProjectileDelivery();
+    private final ClassicTerrain terrain;
     private final ClassicJumpTracker jumps = new ClassicJumpTracker();
     private final ClassicClickDensity clickDensity = new ClassicClickDensity();
     private final Map<PrePlayerAttackEntityEvent, DensityAttempt> densityAttempts = new ConcurrentHashMap<>();
@@ -159,9 +161,14 @@ public final class ClassicCombat implements Listener {
     public boolean ownsEffects() { return ownsEffects; }
     public ClassicCombat(Plugin plugin, Supplier<Settings> settings, PlayerStore players, CombatTracker tracker,
                          RodVelocity rodVelocity, boolean ownsEffects) {
+        this(plugin, settings, players, tracker, rodVelocity, ownsEffects, player -> {});
+    }
+    public ClassicCombat(Plugin plugin, Supplier<Settings> settings, PlayerStore players, CombatTracker tracker,
+                         RodVelocity rodVelocity, boolean ownsEffects, MovementEfficiencySync efficiencySync) {
         this.ownsEffects = ownsEffects;
         this.plugin = plugin; this.settings = settings; this.players = players; this.tracker = tracker;
         this.rodVelocity = rodVelocity;
+        this.terrain = new ClassicTerrain(plugin, efficiencySync);
         speedKey = new NamespacedKey("modernknockback", "classic_attack_speed");
         axeKey = new NamespacedKey("modernknockback", "classic_axe_damage");
         savedImmunityKey = new NamespacedKey("modernknockback", "classic_previous_immunity");
@@ -345,6 +352,7 @@ public final class ClassicCombat implements Listener {
         jumps.clear(entity.getUniqueId());
         clickDensity.clear(entity.getUniqueId());
         if (entity instanceof Player player) {
+            terrain.clear(player);
             reconcileTool(player, null, false, false);
             reconcileRegen(player, false);
             if (ownsEffects) ClassicPotionDamage.reconcile(player, false);
@@ -367,7 +375,10 @@ public final class ClassicCombat implements Listener {
         hits.clear(); pending.clear(); velocityEvents.clear(); prepared.clear(); nativeThrows.clear(); rangedDelivery.clear(); grounds.clear(); jumps.clear(); contactHits.clear();
         Set<LivingEntity> entities = new HashSet<>(managed.values());
         entities.addAll(Bukkit.getOnlinePlayers());
-        for (LivingEntity entity : entities) entity.getScheduler().run(plugin, task -> reconcile(entity), null);
+        for (LivingEntity entity : entities) {
+            if (entity instanceof Player player && CombatTracker.owns(player)) terrain.clear(player);
+            entity.getScheduler().run(plugin, task -> reconcile(entity), null);
+        }
     }
     public static boolean within(int previous, int now, int interval) { return Integer.toUnsignedLong(now - previous) < interval; }
     private boolean blocked(LivingEntity victim, Settings config) {
@@ -663,6 +674,8 @@ public final class ClassicCombat implements Listener {
             contactHits.put(victim.getUniqueId(), stamp);
             expireContact(victim, stamp);
         }
+        if (victim instanceof Player player && value.context.grounded())
+            terrain.track(player, event, value.settings);
         applied(victim, value.settings, value.context, event, nativeThrow);
     }
     private void expireContact(LivingEntity victim, ContactStamp stamp) {
@@ -687,9 +700,16 @@ public final class ClassicCombat implements Listener {
         applied(victim, config, context, null, null);
     }
     /** A modern item hit owns its native dispatch, including any remaining native KB components. */
-    public void releaseVelocity(LivingEntity victim) { rangedDelivery.clear(victim.getUniqueId()); pending.remove(victim.getUniqueId()); }
+    public void releaseVelocity(LivingEntity victim) {
+        rangedDelivery.clear(victim.getUniqueId());
+        pending.remove(victim.getUniqueId());
+        if (victim instanceof Player player) terrain.clear(player);
+    }
     void recordRangedDelivery(EntityKnockbackEvent event, HitContext hit, Settings config) {
         rangedDelivery.record(event, hit.type(), config);
+        // Thrown tridents use the profile's native impulse, not Classic's melee calculation.
+        if (config.classicEnabled() && hit.type() == HitType.TRIDENT && hit.grounded()
+                && event.getEntity() instanceof Player player) terrain.track(player, event, config);
     }
     private void applied(LivingEntity victim, Settings config, HitContext context, EntityKnockbackEvent knockback, ContactScope nativeThrow) {
         if (!config.classic().protectVelocityFromSync() || !(victim instanceof Player)) return;
@@ -755,6 +775,10 @@ public final class ClassicCombat implements Listener {
                         token.knockback, false, true, token.generation));
             }
         }
+    }
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void takeoff(PlayerVelocityEvent event) {
+        terrain.dispatch(event, settings.get(), players);
     }
     public enum RodResult { INACTIVE, REJECTED, APPLIED }
     /** Compatibility entry point: true means classic owns the collision, not that KB was accepted. */
@@ -910,7 +934,7 @@ public final class ClassicCombat implements Listener {
     /** Non-player entities may emit native KB during damage(0); apply the classic vector once afterwards. */
     @EventHandler(priority = EventPriority.LOWEST)
     public void nativeRodDamageKnockback(EntityKnockbackEvent event) {
-        if (event.getEntity() instanceof Player p) rangedDelivery.clear(p.getUniqueId());
+        if (event.getEntity() instanceof Player p) rangedDelivery.begin(p, event);
         ContactScope rod = contactScope.get();
         if (rod == null || event.getEntity() != rod.victim) return;
         if (rod.damaging) event.setCancelled(true);
@@ -961,19 +985,25 @@ public final class ClassicCombat implements Listener {
             living.getScheduler().run(plugin, task -> reconcile(living), null);
     }
     @EventHandler public void respawn(PlayerRespawnEvent event) {
-        clear(event.getPlayer().getUniqueId());
+        clear(event.getPlayer());
         event.getPlayer().getScheduler().run(plugin, task -> reconcile(event.getPlayer()), null);
     }
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void teleport(PlayerTeleportEvent event) { clear(event.getPlayer().getUniqueId()); }
-    @EventHandler public void quit(PlayerQuitEvent event) { restore(event.getPlayer()); clear(event.getPlayer().getUniqueId()); }
-    @EventHandler public void death(EntityDeathEvent event) { clear(event.getEntity().getUniqueId()); }
+    public void teleport(PlayerTeleportEvent event) { clear(event.getPlayer()); }
+    @EventHandler public void quit(PlayerQuitEvent event) { restore(event.getPlayer()); clear(event.getPlayer()); }
+    @EventHandler public void death(EntityDeathEvent event) { clear(event.getEntity()); }
     @EventHandler public void removed(EntityRemoveEvent event) {
-        UUID id = event.getEntity().getUniqueId();
-        clear(id); managed.remove(id);
-        if (event.getEntity() instanceof Player player) reconcileRegen(player, false);
+        var entity = event.getEntity();
+        clear(entity);
+        managed.remove(entity.getUniqueId());
+        if (entity instanceof Player player) reconcileRegen(player, false);
     }
-    private void clear(UUID id) { rangedDelivery.clear(id); hits.remove(id); pending.remove(id); grounds.remove(id); jumps.clear(id); clickDensity.clear(id); contactHits.remove(id); }
+    private void clear(Entity entity) {
+        if (entity instanceof Player player) terrain.clear(player);
+        UUID id = entity.getUniqueId();
+        rangedDelivery.clear(id); hits.remove(id); pending.remove(id); grounds.remove(id);
+        jumps.clear(id); clickDensity.clear(id); contactHits.remove(id);
+    }
     public long preventedHits() { return preventedHits.sum(); }
     public long preventedComponents() { return preventedComponents.sum(); }
     public long applied() { return applied.sum(); }
