@@ -164,6 +164,46 @@ public class RodListenerTest {
         listener.impact(new ProjectileHitEvent(hook, victim));
         verify(victim, never()).setVelocity(any());
     }
+    @Test public void acceptedContactAnchorsToTheVictimOnTheHitTickOnly() {
+        settings = settings.withMode(CombatMode.CLASSIC, ClassicSettings.defaults());
+        var motion = mock(cn.mx.modernkb.compat.ThrowableMotion.class);
+        var combat = mock(ClassicCombat.class);
+        listener = new RodListener(plugin, () -> settings, store, tracker, combat, RodCollision.nativeOnly(), motion);
+        World world = victim.getWorld();
+        when(victim.getLocation()).thenAnswer(call -> new Location(world, 1, 64, 0));
+        when(victim.getHeight()).thenReturn(1.5);
+        when(combat.rodImpactResult(hook, player, victim, 0.2)).thenAnswer(call -> {
+            assertTrue(ClassicRodContact.claim(hook));
+            assertTrue(ClassicRodContact.attach(hook, victim, plugin));
+            return ClassicCombat.RodResult.APPLIED;
+        });
+        listener.impact(new ProjectileHitEvent(hook, victim));
+        listener.impact(new ProjectileHitEvent(hook, victim));
+        verify(motion, times(1)).anchor(hook, new Location(world, 1, 65.2, 0));
+        verify(victim, never()).setVelocity(any());
+    }
+    @Test public void immuneContactKeepsFlyingButCannotAttachOrHitAgain() {
+        settings = settings.withMode(CombatMode.CLASSIC, ClassicSettings.defaults());
+        var combat = mock(ClassicCombat.class);
+        listener = new RodListener(plugin, () -> settings, store, tracker, combat);
+        when(combat.rodImpactResult(hook, player, victim, 0.2)).thenAnswer(call -> {
+            assertTrue(ClassicRodContact.claim(hook));
+            ClassicRodContact.passThrough(hook);
+            return ClassicCombat.RodResult.REJECTED;
+        });
+        listener.impact(new ProjectileHitEvent(hook, victim));
+        when(victim.getTicksLived()).thenReturn(200);
+        var next = new ProjectileHitEvent(hook, victim);
+        listener.suppressRepeat(next);
+        assertTrue(next.isCancelled());
+        next.setCancelled(false); // the final veto still protects against a later listener
+        listener.impact(next);
+        assertTrue(next.isCancelled());
+        verify(combat, times(1)).rodImpactResult(hook, player, victim, 0.2);
+        assertFalse(ClassicRodContact.attach(hook, victim, plugin));
+        verify(hook, never()).setVelocity(any());
+        verify(victim, never()).hideEntity(any(), any());
+    }
     @Test public void retainedRejectedHookDoesNotRepeatDamageOrDropOnLaterNativeContacts() {
         settings = settings.withMode(CombatMode.CLASSIC, ClassicSettings.defaults());
         ClassicCombat classic = mock(ClassicCombat.class);
@@ -504,6 +544,54 @@ public class RodListenerTest {
         firstTick().accept(mock(ScheduledTask.class)); listener.impact(new ProjectileHitEvent(hook, victim));
         verify(combat, times(1)).rodImpactResult(hook, player, victim, 0.2);
         verify(collision, times(1)).trace(hook);
+        verify(hook).remove();
+    }
+    @Test public void fastReelUsesOnlyTheCurrentFlightStepAndSpendsItOnce() {
+        var collision = sweptRod();
+        var combat = mock(ClassicCombat.class);
+        listener = new RodListener(plugin, () -> settings, store, tracker, combat, collision);
+        var manager = mock(org.bukkit.plugin.PluginManager.class);
+        bukkit.when(Bukkit::getPluginManager).thenReturn(manager);
+        when(collision.trace(hook)).thenReturn(victim);
+        when(player.getFishHook()).thenReturn(hook);
+        listener.accepted(cast());
+        when(hook.getTicksLived()).thenReturn(1);
+        var reel = new PlayerFishEvent(player, null, hook, PlayerFishEvent.State.REEL_IN);
+        listener.accepted(reel);
+        assertFalse(reel.isCancelled());
+        firstTick().accept(mock(ScheduledTask.class));
+        listener.impact(new ProjectileHitEvent(hook, victim));
+        verify(manager, times(1)).callEvent(any(ProjectileHitEvent.class));
+        verify(combat, times(1)).rodImpactResult(hook, player, victim, 0.2);
+        verify(collision, times(1)).trace(hook);
+        verify(hook, never()).remove(); // native retrieval owns removal
+    }
+    @Test public void reelCannotInventTravelOrStealAnotherHooksContact() {
+        var collision = sweptRod();
+        when(player.getFishHook()).thenReturn(hook);
+        listener.accepted(cast());
+        var reel = new PlayerFishEvent(player, null, hook, PlayerFishEvent.State.REEL_IN);
+        listener.accepted(reel); // no movement yet
+        when(hook.getTicksLived()).thenReturn(1);
+        reel.setCancelled(true); listener.accepted(reel); reel.setCancelled(false);
+        when(player.getFishHook()).thenReturn(mock(FishHook.class));
+        listener.accepted(reel);
+        when(player.getFishHook()).thenReturn(hook);
+        when(hook.isInWater()).thenReturn(true);
+        listener.accepted(reel);
+        verifyNoInteractions(collision);
+    }
+    @Test public void switchReleasesAnAttachedHookWithoutConsumingAReelOrRetryingDamage() {
+        var collision = sweptRod();
+        listener.accepted(cast());
+        assertTrue(ClassicRodContact.claim(hook));
+        assertTrue(ClassicRodContact.attach(hook, victim, plugin));
+        when(player.getTicksLived()).thenReturn(105);
+        listener.switchFromRod(switchToSword());
+        verify(hook).remove();
+        verifyNoInteractions(collision);
+        var next = cast(); listener.limit(next);
+        assertFalse(next.isCancelled());
     }
     @Test public void lateProtectionVetoOfSwitchContactStaysFinal() {
         var collision = sweptRod(); var manager = mock(org.bukkit.plugin.PluginManager.class);

@@ -1226,6 +1226,7 @@ public class ClassicCombatTest {
             FishHook recast = rodHook();
             assertEquals(ClassicCombat.RodResult.REJECTED, classic.rodImpactResult(recast, attacker, victim, 0.4));
             assertEquals(120 - tick, remaining.get());
+            verify(recast, never()).setVelocity(any());
         }
         when(victim.getTicksLived()).thenReturn(110); remaining.decrementAndGet();
         FishHook boundary = rodHook(); rodDamage(boundary, event -> {});
@@ -1370,6 +1371,7 @@ public class ClassicCombatTest {
     }
     @Test public void immediateRodConfirmsThenFlashesBeforeSendingOneProtectedVelocityAndAttaching() {
         RodVelocity.Transport transport = mock(RodVelocity.Transport.class);
+        doCallRealMethod().when(transport).sendRod(any(), any());
         classic = new ClassicCombat(plugin, () -> settings, store, tracker, RodVelocity.immediate(transport));
         listener = new KnockbackListener(() -> settings, store, tracker, () -> true, classic);
         FishHook hook = rodHook(); rodDamage(hook, event -> {});
@@ -1397,6 +1399,7 @@ public class ClassicCombatTest {
         order.verify(victim).hideEntity(plugin, hook);
         order.verify(hook).setHookedEntity(victim);
         verify(transport, times(1)).send(any(), any());
+        verify(transport, times(1)).sendRod(victim, actual);
         verify(manager, times(1)).callEvent(isA(PlayerVelocityEvent.class));
         var later = new PlayerVelocityEvent(victim, new Vector(0, 1, 0));
         classic.beginVelocity(later); classic.velocity(later);
@@ -1418,6 +1421,7 @@ public class ClassicCombatTest {
         }).when(manager).callEvent(isA(PlayerVelocityEvent.class));
         assertEquals(ClassicCombat.RodResult.REJECTED, classic.rodImpactResult(hook, attacker, victim, 0.4));
         verify(transport).discard(victim, before); verify(transport, never()).send(any(), any());
+        verify(transport, never()).sendRod(any(), any());
         verify(transport, never()).flash(any(), any());
         verify(victim, never()).playHurtAnimation(anyFloat());
         verify(victim, never()).hideEntity(any(), any());

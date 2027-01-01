@@ -1,4 +1,4 @@
-# ModernKnockBack 4.4.0-SHOPSHOT
+# ModernKnockBack 4.5.0-SHOPSHOT
 
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
@@ -20,7 +20,7 @@ Minecraft 1.21.11（Java 21）及 26.1–26.4（Java 25） [下载最新正式�
 
 ### 手动安装
 
-停服后用 `ModernKnockBack-4.4.0-SHOPSHOT.jar` 替换旧版，在 `plugins/` 中只保留一份本体，不与 Loader 同时安装。重启后执行 `/version ModernKnockBack` 核对版本。Loader 1.1.0 只识别旧名称和纯数字版本，因此单独使用 `mvn -Ploader package` 构建的兼容包。
+停服后用 `ModernKnockBack-4.5.0-SHOPSHOT.jar` 替换旧版，在 `plugins/` 中只保留一份本体，不与 Loader 同时安装。重启后执行 `/version ModernKnockBack` 核对版本。Loader 1.1.0 只识别旧名称和纯数字版本，因此单独使用 `mvn -Ploader package` 构建的兼容包。
 
 ## 命令
 
@@ -114,6 +114,10 @@ Classic 中，玩家用弓射出的普通箭和手抛的鸡蛋、雪球都从旧
 Classic 中玩家投出的鸡蛋和雪球命中其他玩家时共用 `classic/config.yml` 的 `egg-snowball` 路由。默认调 `classic/profiles.yml` → `profiles.egg_snowball.classic`：`horizontal: 0.40` 是沿入射方向的水平速度，`vertical-ground: 0.34`、`vertical-air: 0.28` 分别为接地和空中的上抬速度（格/tick）。零伤害命中共用鱼竿的受击和接刀保护窗口；不会改变孵鸡或雪球打烈焰人的规则。修改后用 `/kbtest reload` 生效。
 
 鱼竿使用独立 profile。`profiles.fishing_rod.classic` 默认水平 `0.50`、地面和空中 Y `0.34`，不加近战疾跑推力。Classic 零伤害竿命中玩家时，先确认受击和速度事件，再在同一 tick 发送受伤反馈、固定方向动画和一次速度。命中不扣血、收杆不拉人；同一鱼钩不能重复击退。受击者由客户端播放受伤声；出杆者和旁观者在 16 格内且能看到目标时也会听到一次受伤声。无需额外配置。
+
+命中后浮漂立即挂到目标身高的 80% 处，受击者本人看不到贴脸的钩子。快速右键收杆时，已经飞行过的鱼钩会在收回前检查当前这一步，不补算后续弹道。高 CPS 连杆碰到仍在受击保护期的玩家时，鱼钩沿原弹道继续飞，不能再挂人或追加击退，也不会刷新保护期。
+
+从鱼竿切到剑时，先判定当前一步，再立即清掉旧钩；另一只手仍持竿时不清掉。切回鱼竿仍遵守出杆间隔。默认两次鱼竿击退至少间隔 10 tick，本人零伤害竿接普通剑最早在第 9 tick 同时结算近战伤害和击退，提前的点击不会排队。
 
 开启 `rod-tuning.legacy-flight` 时，鱼钩从手侧 0.16 格、眼下 0.10 格抛出，使用旧版散布，不叠加玩家移动速度。空中每 tick 先移动，再从垂直速度减去 `0.04 × gravity-multiplier`，最后各方向乘 `0.92`。挂人、落地或入水后结束飞行修正。
 

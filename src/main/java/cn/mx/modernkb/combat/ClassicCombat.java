@@ -805,7 +805,7 @@ public final class ClassicCombat implements Listener {
         // 1.8's projectile damage(0) cannot bypass an existing ordinary damage immunity window.
         int now = victim.getTicksLived();
         if (contactBlocked(victim, config)) {
-            detachHook(hook);
+            ClassicRodContact.passThrough(hook);
             return RodResult.REJECTED;
         }
         int previousImmunity = victim.getNoDamageTicks();

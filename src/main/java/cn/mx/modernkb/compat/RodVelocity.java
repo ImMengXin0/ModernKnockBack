@@ -52,6 +52,7 @@ public interface RodVelocity {
     interface Transport {
         default boolean flash(Player player, DamageSource source) { return false; }
         void send(Player player, Vector velocity);
+        default void sendRod(Player player, Vector velocity) { send(player, velocity); }
         void discard(Player player, Vector before);
     }
 
@@ -75,7 +76,8 @@ public interface RodVelocity {
                     hurt(player, transport.flash(player, feedback));
                     if (!current.getAsBoolean()) return false;
                 }
-                transport.send(player, event.getVelocity());
+                if (feedback != null) transport.sendRod(player, event.getVelocity());
+                else transport.send(player, event.getVelocity());
                 return true;
             }
         };
@@ -89,6 +91,31 @@ public interface RodVelocity {
                 return new Flash(source, Class.forName("net.minecraft.network.protocol.game.ClientboundDamageEventPacket")
                         .getConstructor(entity, source.getReturnType()));
             } catch (ReflectiveOperationException | LinkageError unavailable) { return null; }
+        }
+    }
+
+    /** Mirror the normal tracker bookkeeping only after a successful instant broadcast. */
+    record SentMotion(Field serverEntity, Field lastSent, Method movement) {
+        static SentMotion resolve(Class<?> tracking, Class<?> packet) {
+            try {
+                Field server = tracking.getField("serverEntity");
+                Field last = server.getType().getDeclaredField("lastSentMovement");
+                Method value = ServerSymbols.getter(packet, "getMovement", "movement");
+                if (last.getType() != value.getReturnType() || Modifier.isStatic(last.getModifiers())
+                        || Modifier.isFinal(last.getModifiers()) || !last.trySetAccessible()) return null;
+                return new SentMotion(server, last, value);
+            } catch (ReflectiveOperationException | LinkageError | SecurityException unavailable) {
+                return null;
+            }
+        }
+        void remember(Object tracking, Object packet) {
+            if (tracking == null) return;
+            try {
+                Object server = serverEntity.get(tracking);
+                if (server != null) lastSent.set(server, movement.invoke(packet));
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                // Optional deduplication only. Never retry an already delivered velocity.
+            }
         }
     }
 
@@ -106,11 +133,13 @@ public interface RodVelocity {
         Constructor<?> motion = Class.forName("net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket")
                 .getConstructor(entity);
         Flash flash = Flash.resolve(entity);
+        SentMotion sent = SentMotion.resolve(tracked.getReturnType(), motion.getDeclaringClass());
         return immediate(new Transport() {
-            private void publish(Object nativePlayer, Object message) throws ReflectiveOperationException {
+            private Object publish(Object nativePlayer, Object message) throws ReflectiveOperationException {
                 Object tracking = tracked.invoke(nativePlayer);
                 if (tracking != null) broadcast.invoke(tracking, message);
                 else send.invoke(connection.get(nativePlayer), message);
+                return tracking;
             }
             @Override public boolean flash(Player target, DamageSource source) {
                 if (flash == null || !flash.source.getDeclaringClass().isInstance(source)) return false;
@@ -121,10 +150,21 @@ public interface RodVelocity {
                 } catch (ReflectiveOperationException unavailable) { return false; }
             }
             @Override public void send(Player target, Vector velocity) {
+                deliverMotion(target, velocity, false);
+            }
+            @Override public void sendRod(Player target, Vector velocity) {
+                deliverMotion(target, velocity, true);
+            }
+            private void deliverMotion(Player target, Vector velocity, boolean rod) {
                 try {
                     Object nativePlayer = handle.invoke(target);
                     target.setVelocity(velocity);
-                    publish(nativePlayer, motion.newInstance(nativePlayer));
+                    Object message = motion.newInstance(nativePlayer);
+                    Object tracking = publish(nativePlayer, message);
+                    // Dirty controls the victim's velocity event. Tracking clients have a
+                    // separate delta comparison: synchronise it to this exact packet, not
+                    // to a later velocity set by another listener.
+                    if (rod && sent != null) sent.remember(tracking, message);
                     // The tracker must not send this impulse again on its next tick.
                     dirty.setBoolean(nativePlayer, false);
                 } catch (ReflectiveOperationException ex) { throw new IllegalStateException("Cannot flush classic rod velocity", ex); }

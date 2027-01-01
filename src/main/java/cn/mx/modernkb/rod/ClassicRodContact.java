@@ -14,6 +14,7 @@ import org.bukkit.util.Vector;
 /** A retained bobber can spend its one contact only once, including after a listener reload. */
 public final class ClassicRodContact {
     private static final NamespacedKey CONTACT = new NamespacedKey("modernknockback", "classic_rod_contact");
+    private static final byte CLAIMED = 1, DROPPED = 2, ATTACHED = 3, PASSED = 4;
     private ClassicRodContact() {}
 
     public static boolean spent(FishHook hook) {
@@ -21,8 +22,21 @@ public final class ClassicRodContact {
     }
     public static boolean claim(FishHook hook) {
         if (!hook.isValid() || spent(hook)) return false;
-        hook.getPersistentDataContainer().set(CONTACT, PersistentDataType.BYTE, (byte) 1);
+        hook.getPersistentDataContainer().set(CONTACT, PersistentDataType.BYTE, CLAIMED);
         return true;
+    }
+    /** A zero hit inside the hurt window keeps flying but can never hit or attach again. */
+    public static void passThrough(FishHook hook) {
+        if (hook == null || !CombatTracker.owns(hook) || !hook.isValid()) return;
+        var data = hook.getPersistentDataContainer();
+        Byte phase = data.get(CONTACT, PersistentDataType.BYTE);
+        if (phase != null && phase == CLAIMED && hook.getHookedEntity() == null)
+            data.set(CONTACT, PersistentDataType.BYTE, PASSED);
+        else finish(hook);
+    }
+    static boolean freeFlight(FishHook hook) {
+        Byte phase = hook.getPersistentDataContainer().get(CONTACT, PersistentDataType.BYTE);
+        return phase == null || phase == PASSED;
     }
     /** Only the completed, accepted damage/velocity pipeline may attach a spent contact. */
     public static boolean attach(FishHook hook, LivingEntity victim, Plugin plugin) {
@@ -33,8 +47,8 @@ public final class ClassicRodContact {
         if (!canAttach(hook, victim, plugin) || !current.getAsBoolean()) return false;
         var data = hook.getPersistentDataContainer();
         Byte phase = data.get(CONTACT, PersistentDataType.BYTE);
-        if (phase == null) return false;
-        if (phase == 3) return hook.getHookedEntity() == victim;
+        if (phase == null || phase == PASSED) return false;
+        if (phase == ATTACHED) return hook.getHookedEntity() == victim;
         Player viewer = victim instanceof Player player ? player : null;
         boolean hidden = false;
         try {
@@ -51,7 +65,7 @@ public final class ClassicRodContact {
             }
             hook.setHookedEntity(victim);
             hook.setVelocity(new Vector());
-            data.set(CONTACT, PersistentDataType.BYTE, (byte) 3);
+            data.set(CONTACT, PersistentDataType.BYTE, ATTACHED);
             return true;
         } catch (RuntimeException | Error failure) {
             try {
@@ -83,11 +97,11 @@ public final class ClassicRodContact {
         if (hook == null || !CombatTracker.owns(hook) || !hook.isValid()) return;
         var data = hook.getPersistentDataContainer();
         Byte phase = data.get(CONTACT, PersistentDataType.BYTE);
-        if (phase != null && phase == 3) return;
+        if (phase != null && (phase == ATTACHED || phase == PASSED)) return;
         hook.setHookedEntity(null);
-        if (phase != null && phase == 2) return;
-        data.set(CONTACT, PersistentDataType.BYTE, (byte) 2);
-        // Rejected/immune contacts remain spent and fall without a sideways rebound.
+        if (phase != null && phase == DROPPED) return;
+        data.set(CONTACT, PersistentDataType.BYTE, DROPPED);
+        // External vetoes still drop the hook without a sideways rebound.
         hook.setVelocity(new Vector(0, -0.05, 0));
     }
 }

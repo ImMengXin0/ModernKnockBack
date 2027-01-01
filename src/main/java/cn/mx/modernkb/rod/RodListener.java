@@ -70,6 +70,13 @@ public final class RodListener implements Listener {
         this.plugin = plugin; this.settings = settings; this.players = players; this.tracker = tracker;
         this.classic = classic; this.collision = collision;
     }
+    // A swept immune hook can still cross the native hitbox while travelling onwards.
+    // Mark repeats before ordinary listeners see them, not only at our final veto.
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void suppressRepeat(ProjectileHitEvent event) {
+        if (event.getEntity() instanceof FishHook hook && event.getHitEntity() instanceof LivingEntity
+                && CombatTracker.owns(hook) && ClassicRodContact.spent(hook)) event.setCancelled(true);
+    }
     @EventHandler(priority = EventPriority.HIGHEST)
     public void impact(ProjectileHitEvent event) {
         if (!(event.getEntity() instanceof FishHook hook) || !(event.getHitEntity() instanceof LivingEntity victim)
@@ -103,7 +110,14 @@ public final class RodListener implements Listener {
         if (settings.get().classicEnabled()) {
             if (classic == null) return;
             // One accepted Classic contact owns both feedback and velocity delivery.
-            classic.rodImpactResult(hook, player, victim, rod.impactStrength());
+            if (classic.rodImpactResult(hook, player, victim, rod.impactStrength()) == ClassicCombat.RodResult.APPLIED
+                    && motion != null && CombatTracker.owns(hook) && hook.isValid()
+                    && CombatTracker.owns(victim) && victim.isValid() && hook.getWorld() == victim.getWorld()
+                    && hook.getHookedEntity() == victim) {
+                // The native FLYING -> HOOKED transition spends a tick at the start of the
+                // swept segment. Place the bobber at its normal attachment point immediately.
+                motion.anchor(hook, victim.getLocation().add(0, .8 * victim.getHeight(), 0));
+            }
             return;
         }
         var direction = hook.getVelocity();
@@ -203,6 +217,14 @@ public final class RodListener implements Listener {
                 }
             }, null);
         } else if (isReel(event.getState())) {
+            // REEL_IN runs just before the core discards a free hook. A real flight step
+            // can be due before the hook's region scheduler gets to run, just like a slot change.
+            if (event.getState() == PlayerFishEvent.State.REEL_IN && settings.get().classicEnabled()) {
+                FishHook hook = event.getHook();
+                if (CombatTracker.owns(hook) && hook.isValid() && hook.getTicksLived() > 0
+                        && hook.getShooter() == player && player.getFishHook() == hook)
+                    finishFlight(hook, settings.get(), rod);
+            }
             recordReel(event);
         }
     }
@@ -239,13 +261,13 @@ public final class RodListener implements Listener {
     }
     private void prepare(FishHook hook, KnockbackProfile.Rod rod, Flight flight) {
         if (flight != null && flight.legacy != null) {
-            if (!ClassicRodContact.spent(hook)) flight.legacy.prepare(hook);
+            if (ClassicRodContact.freeFlight(hook)) flight.legacy.prepare(hook);
         } else accelerateFall(hook, rod);
     }
     private void accelerateFall(FishHook hook, KnockbackProfile.Rod rod) {
         if (rod.gravityMultiplier() == 1 || !CombatTracker.owns(hook) || !hook.isValid() || !hook.hasGravity()
                 || hook.getState() != FishHook.HookState.UNHOOKED || hook.getHookedEntity() != null
-                || hook.isOnGround() || hook.isInWater() || ClassicRodContact.spent(hook)) return;
+                || hook.isOnGround() || hook.isInWater() || !ClassicRodContact.freeFlight(hook)) return;
         var velocity = hook.getVelocity().clone();
         if (!cn.mx.modernkb.combat.KnockbackMath.finite(velocity)) return;
         // Add only the extra acceleration; native tick still supplies gravity and drag once.
@@ -263,12 +285,23 @@ public final class RodListener implements Listener {
                 || isRod(inventory.getItemInOffHand())) return;
         FishHook hook = player.getFishHook();
         if (hook == null || !CombatTracker.owns(hook) || !hook.isValid() || hook.getShooter() != player) return;
-        Flight flight = hooks.get(hook);
         var rod = config(player);
-        if (flight != null && rod != null && !flight.expired(hook, rod)) {
-            if (flight.legacy != null) prepare(hook, rod, flight);
-            sweep(hook, snapshot);
-        }
+        if (rod == null || !hooks.containsKey(hook) || sweptEvents.containsKey(hook)) return;
+        if (!ClassicRodContact.spent(hook) && (hook.getState() != FishHook.HookState.UNHOOKED
+                || hook.getHookedEntity() != null || hook.isOnGround() || hook.isInWater())) return;
+        finishFlight(hook, snapshot, rod);
+        // Don't wait for shouldStopFishing on the next entity tick. A fast swap back
+        // would otherwise reel the previous hook instead of casting a new one.
+        if (settings.get() == snapshot && !event.isCancelled() && CombatTracker.owns(player)
+                && CombatTracker.owns(hook) && hook.isValid() && player.getFishHook() == hook
+                && hook.getShooter() == player) removeOwnedHook(hook);
+    }
+    private void finishFlight(FishHook hook, Settings snapshot, KnockbackProfile.Rod rod) {
+        Flight flight = hooks.get(hook);
+        if (flight == null || flight.expired(hook, rod) || ClassicRodContact.spent(hook)
+                || sweptEvents.containsKey(hook)) return;
+        if (flight.legacy != null) prepare(hook, rod, flight);
+        sweep(hook, snapshot);
     }
     private static boolean isRod(ItemStack item) { return item != null && item.getType() == Material.FISHING_ROD; }
     private void sweep(FishHook hook, Settings snapshot) {
